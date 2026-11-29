@@ -9,6 +9,8 @@
  * e aplica as regras que ligam os módulos (ver qualidade.h):
  *  - batimento: entra na fila do HRV com o julgamento "de antes"; fila cheia solta o
  *    mais antigo direto pro HRV, com o RR de fora;
+ *  - movimento (acelerômetro): o julgamento da qualidade sai não usável enquanto a flag estiver
+ *    ligada (cadeia_movimento);
  *  - julgamento da qualidade: esvazia a fila no HRV e decide o BPM da tela
  *    (qualidade_bpm_confiavel);
  *  - cada batimento que vai pro HRV também é guardado no LF/HF (hrv_freq_guarda),
@@ -122,6 +124,11 @@ bool cadeia_init(cadeia_t *c, cadeia_relogio_t relogio);
    de qualidade_bpm_confiavel (acende só quando a qualidade julga; apaga também num
    batimento com BPM inválido). */
 void cadeia_processa(cadeia_t *c, const ppg_amostra_t *bruto, cadeia_saida_t *s);
+
+/* O detector de movimento (quem lê o acelerômetro chama movimento_processa e passa o resultado).
+   Com movimento true, o julgamento da qualidade sai NÃO usável (indice 0): o BPM some da tela e
+   os batimentos do trecho não entram no HRV. valido false = sem IMU, não muda nada. */
+void cadeia_movimento(cadeia_t *c, const ppg_movimento_t *m);
 
 /* A ficha, só leitura. A spo2 é uma ESTIMATIVA (sem calibração). */
 const ppg_resultados_t *cadeia_resultados(const cadeia_t *c);

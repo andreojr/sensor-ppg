@@ -71,6 +71,7 @@ COLUNAS_HRV = ("n_pico", "valido", "sdnn_ms", "rmssd_ms", "rr_usado")
 COLUNAS_SPO2 = ("n", "valido", "spo2", "r")
 COLUNAS_TELA = ("n", "mostra", "bpm")
 COLUNAS_LFHF = ("n", "valido", "lf_hf")
+COLUNAS_MOVIMENTO = ("n", "movimento", "energia_g")
 COLUNAS_QUALIDADE = (
     "n", "dedo", "usavel", "indice", "motivo", "dc", "pi", "aspereza", "razao", "ritmo",
 )
@@ -247,6 +248,17 @@ def le_lfhf(linha: str) -> tuple[int, int, float] | None:
         return None
 
 
+def le_movimento(linha: str) -> tuple[int, int, float] | None:
+    """Converte "m,n,movimento,energia" (flag do acelerômetro e energia em g, 1 Hz). None se não for."""
+    partes = linha.strip().split(",")
+    if len(partes) != 4 or partes[0] != "m":
+        return None
+    try:
+        return int(partes[1]), int(partes[2]), float(partes[3])
+    except ValueError:
+        return None
+
+
 # Prefixo da linha -> (ponto, leitor, colunas do CSV) das saídas que não são amostra.
 LEITORES = {
     "p,": ("picos", le_batimento, COLUNAS_PICOS),
@@ -256,6 +268,7 @@ LEITORES = {
     "t,": ("tela", le_tela, COLUNAS_TELA),
     "s,": ("spo2", le_spo2, COLUNAS_SPO2),
     "l,": ("lfhf", le_lfhf, COLUNAS_LFHF),
+    "m,": ("movimento", le_movimento, COLUNAS_MOVIMENTO),
 }
 
 

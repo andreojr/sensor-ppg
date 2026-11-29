@@ -30,6 +30,7 @@ Código que usa HAL, em `Core/Inc` e `Core/Src` (fora de `pds/`).
 |---|---|
 | Sensor SCL / SDA (I2C1) | PB6 / PB7 |
 | Sensor INT (EXTI5) | PB5 |
+| IMU MPU6050 SCL / SDA (I2C2) / INT (EXTI7) | PB10 / PB3 / PA7 |
 | Display SCL / SDA (I2C3) | PA8 / PB4 |
 | Buzzer ativo (GPIO saída, nível alto soa) | PB14 |
 | Serial TX / RX (USART1) | PA9 / PA10 (TX da placa → RX do adaptador) |
@@ -857,7 +858,8 @@ devolve o controle, nunca espera nada. É isso que garante ler o sensor a tempo.
    2. cadeia            esvazia a fila: cadeia_processa() (pds/cadeia/)
                         → ficha ppg_resultados_t, linhas na serial, onda pro display
    3. display           display_servico(): uma página (~3 ms) com a ficha
-   4. buzzer            buzzer_servico(): bipe por batimento, tom sem batimento
+   4. imu_tarefa()      (imu.c) o INT do MPU6050 avisou: lê a aceleração → detector de movimento
+      buzzer            buzzer_servico(): bipe por batimento, tom sem batimento
    5. monitor_tarefa()  (monitor.c) a cada 1 s de TIM2: # laco; a cada 10 s: ciclos
    6. serial_envia()    despacha o buffer por DMA
 
@@ -1029,6 +1031,12 @@ acrescentou 16 872 B de RAM (o `hrv_freq_t` dentro do `cadeia_t`, que agora tem
 ~41 KB) e ~2 KB de flash em Release (antes dele, já com a SpO2: 61 264 / 40 392 B).
 Com `-DBANCADA_CADEIA=ON`: Release 144 832 / 57 632 B, Debug 176 828 / 57 640 B. A F411
 tem 512 KB de flash e 128 KB de RAM.
+
+### Movimento (`imu.c`, #156)
+
+O MPU6050 (I2C2, INT no PA7) alimenta o detector `pds/movimento/`; com movimento a qualidade julga
+não usável (sem BPM, sem HRV) e o buzzer fica mudo. Linha `m,n,movimento,energia` a 1 Hz. Regra, hardware e prova
+no PhysioNet em [Movimento](../modulos/movimento/).
 
 ### Buzzer (`buzzer.c`, `buzzer_logica.c`, #152)
 

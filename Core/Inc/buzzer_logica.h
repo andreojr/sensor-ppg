@@ -40,6 +40,10 @@ void buzzer_logica_init(buzzer_logica_t *b, uint32_t bipe_ms, uint32_t perda_ms,
    (com sinal ruim o batimento é ignorado: pode ser ruído). */
 void buzzer_logica_bateu(buzzer_logica_t *b, uint32_t agora_ms, bool sinal_ruim);
 
+/* Pausa o monitor (movimento): adia a perda de batimento e cala o bipe. Chamar a cada volta
+   enquanto durar a pausa; o tom de dedo retirado, se já estiver tocando, não é afetado. */
+void buzzer_logica_adia(buzzer_logica_t *b, uint32_t agora_ms);
+
 /* Chamar a cada volta do laço. sem_dedo: a qualidade julgou que não há dedo; sinal_ruim: julgou
    o sinal não usável (inclui sem dedo). true = o buzzer deve soar agora. */
 bool buzzer_logica_soa(buzzer_logica_t *b, uint32_t agora_ms, bool sem_dedo, bool sinal_ruim);

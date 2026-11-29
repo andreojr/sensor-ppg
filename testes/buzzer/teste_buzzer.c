@@ -82,6 +82,23 @@ static void sem_dedo_apita_um_pouco_e_cala(void)
     CONFERE(buzzer_logica_soa(&b, 70500u + PERDA, false, false)); /* dedo e sem batimento: contínuo */
 }
 
+static void adia_segura_o_tom_e_o_bipe(void)
+{
+    buzzer_logica_t b;
+    buzzer_logica_init(&b, BIPE, PERDA, SEM_DEDO);
+    buzzer_logica_bateu(&b, 1000u, false);
+    for (uint32_t t = 1100u; t < 20000u; t += 100u) { /* movimento: pausa por 19 s */
+        buzzer_logica_adia(&b, t);
+        CONFERE(!buzzer_logica_soa(&b, t, false, false));
+    }
+    CONFERE(!buzzer_logica_soa(&b, 19900u + PERDA - 1u, false, false)); /* a perda conta de t=19900 */
+    CONFERE(buzzer_logica_soa(&b, 19900u + PERDA, false, false));
+    buzzer_logica_t c;
+    buzzer_logica_init(&c, BIPE, PERDA, SEM_DEDO);
+    buzzer_logica_adia(&c, 500u); /* sem nunca ter batido: nada acontece */
+    CONFERE(!buzzer_logica_soa(&c, 9000u, false, true));
+}
+
 static void volta_do_relogio(void)
 {
     buzzer_logica_t b;
@@ -114,6 +131,7 @@ int main(void)
     tom_sem_batimento_e_para_ao_voltar();
     sinal_ruim_vira_tom_e_ignora_batimento();
     sem_dedo_apita_um_pouco_e_cala();
+    adia_segura_o_tom_e_o_bipe();
     volta_do_relogio();
     parametro_faltando_fica_mudo();
     printf(falhas ? "buzzer: FALHOU (%d)\n" : "buzzer: OK\n", falhas);

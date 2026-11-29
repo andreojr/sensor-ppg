@@ -131,6 +131,24 @@ typedef struct {
     bool usavel;        /* dedo_presente && indice acima do limiar do módulo */
 } ppg_qualidade_t;
 
+/*
+ * Uma amostra do acelerômetro (movimento/), em g, a ~MOVIMENTO_FS_HZ. Não tem relação de
+ * n com o n do PPG: o IMU tem relógio próprio, e quem lê o junta ao PPG só pela flag.
+ */
+typedef struct {
+    float ax, ay, az;
+} ppg_acel_t;
+
+/*
+ * movimento/. Só o laço principal e a cadeia leem: com movimento true, a qualidade julga
+ * o trecho não usável (sem BPM na tela, sem HRV).
+ */
+typedef struct {
+    bool valido;        /* a janela de 1 s encheu */
+    bool movimento;     /* desvio acima do limiar nos últimos MOVIMENTO_ESPERA amostras */
+    float energia;      /* desvio padrão da magnitude |a| na janela, em g */
+} ppg_movimento_t;
+
 /* Tudo o que o laço principal e o display leem. */
 typedef struct {
     ppg_batimento_t ultimo_batimento;
@@ -140,6 +158,7 @@ typedef struct {
     ppg_spo2_t spo2;
     ppg_respiracao_t respiracao;
     ppg_qualidade_t qualidade;
+    ppg_movimento_t movimento;
 } ppg_resultados_t;
 
 /* ---- Molde dos módulos ----------------------------------------------------- */

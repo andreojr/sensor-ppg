@@ -22,12 +22,18 @@
 #define BUZZER_SEM_DEDO_MS 3000u
 #endif
 
+/* Com movimento (e BUZZER_POS_MOVIMENTO_MS depois) o buzzer fica mudo: o sinal ruim é esperado
+   e o tom de "sem batimento" só atrapalharia. */
+#ifndef BUZZER_POS_MOVIMENTO_MS
+#define BUZZER_POS_MOVIMENTO_MS 5000u
+#endif
+
 void buzzer_init(void);
 
 /* A cadeia detectou um batimento (cadeia_saida_t.bateu). */
-void buzzer_bateu(const ppg_qualidade_t *qualidade, uint32_t agora_ms);
+void buzzer_bateu(const ppg_resultados_t *ficha, uint32_t agora_ms);
 
 /* Uma vez por volta do laço: atualiza o pino. */
-void buzzer_servico(const ppg_qualidade_t *qualidade, uint32_t agora_ms);
+void buzzer_servico(const ppg_resultados_t *ficha, uint32_t agora_ms);
 
 #endif /* BUZZER_H */

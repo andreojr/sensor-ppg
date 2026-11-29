@@ -25,6 +25,14 @@ void buzzer_logica_bateu(buzzer_logica_t *b, uint32_t agora_ms, bool sinal_ruim)
     b->bipando = true;
 }
 
+void buzzer_logica_adia(buzzer_logica_t *b, uint32_t agora_ms)
+{
+    if (!b->armado)
+        return;
+    b->t_ultimo = agora_ms;
+    b->bipando = false;
+}
+
 bool buzzer_logica_soa(buzzer_logica_t *b, uint32_t agora_ms, bool sem_dedo, bool sinal_ruim)
 {
     if (b->bipe_ms == 0u || b->perda_ms == 0u || b->sem_dedo_ms == 0u)
