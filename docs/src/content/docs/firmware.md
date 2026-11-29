@@ -855,10 +855,11 @@ devolve o controle, nunca espera nada. É isso que garante ler o sensor a tempo.
  app_laco()  (app.c), a cada volta:
    1. sensor_tarefa()   (sensor.c) bandeira ou PB5 baixo → lê a FIFO (~10 ms)
                         → decimação (400 → 100 Hz) → FILA (16 amostras)
-   2. cadeia            esvazia a fila: cadeia_processa() (pds/cadeia/)
+   2. imu_tarefa()      (imu.c) o INT do MPU6050 avisou: lê a aceleração → detector de
+                        movimento → cadeia_movimento() (a flag entra na ficha)
+   3. cadeia            esvazia a fila: cadeia_processa() (pds/cadeia/)
                         → ficha ppg_resultados_t, linhas na serial, onda pro display
-   3. display           display_servico(): uma página (~3 ms) com a ficha
-   4. imu_tarefa()      (imu.c) o INT do MPU6050 avisou: lê a aceleração → detector de movimento
+   4. display           display_servico(): uma página (~3 ms) com a ficha
       buzzer            buzzer_servico(): bipe por batimento, tom sem batimento
    5. monitor_tarefa()  (monitor.c) a cada 1 s de TIM2: # laco; a cada 10 s: ciclos
    6. serial_envia()    despacha o buffer por DMA

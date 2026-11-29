@@ -76,7 +76,8 @@ void imu_tarefa(uint32_t agora_ms)
         } else if (++falhas >= MPU_FALHAS_MAX) {
             desliga(); /* sem IMU: a cadeia segue sem ele */
         } else {
-            (void)HAL_I2C_DeInit(i2c); /* solta um barramento preso e tenta de novo */
+            (void)HAL_I2C_DeInit(i2c); /* reinicia o periférico e tenta de novo (não solta um SDA
+                                         * preso pelo MPU: aí desliga após MPU_FALHAS_MAX) */
             (void)HAL_I2C_Init(i2c);
         }
     }
