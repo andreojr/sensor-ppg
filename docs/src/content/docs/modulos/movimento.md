@@ -15,7 +15,7 @@ sidebar:
 ## Por quê
 
 O Bland-Altman do #138 mostra que o movimento é o limite do método: sentado o RMSSD erra ~3 ms, andando
-~92 ms. O projeto é portátil, então o sistema precisa **saber** que está se movendo e não mostrar
+~81 ms (viés). O projeto é portátil, então o sistema precisa **saber** que está se movendo e não mostrar
 BPM nesses momentos.
 
 ## Regra
@@ -28,10 +28,13 @@ BPM nesses momentos.
   atrasa 1 s).
 - Com a flag ligada, o julgamento da qualidade sai **não usável** (índice 0): a tela vira SINAL RUIM (sem
   BPM) e os batimentos do trecho não entram no HRV. Sem IMU (`valido = false`) nada muda.
-- O julgamento é de 1 em 1 s: o BPM some em até 1 s depois da flag, e volta uns 6 s depois de parar (2 s da
-  espera mais as janelas boas da qualidade).
-- O buzzer fica mudo durante o movimento e por 5 s depois (o sinal ruim é esperado); o aviso de dedo retirado
-  continua.
+- O julgamento é de 1 em 1 s: o BPM some em até 1 s depois da flag. O veto só reescreve a saída do
+  julgamento; a qualidade continua contando as janelas boas por baixo. Então, se o PPG já está limpo, o BPM
+  volta no primeiro julgamento depois de a flag desligar (até ~3 s depois de parar: a janela de 1 s esvazia e
+  a espera de 2 s corre). Na placa ele voltou ~6 s depois de parar porque o próprio PPG demora a se recuperar
+  do artefato (a qualidade precisa ver o sinal bom), não por uma soma fixa.
+- O buzzer fica mudo durante o movimento e por 5 s depois de a flag desligar (o sinal ruim é esperado); o aviso
+  de dedo retirado continua. Se o BPM voltar antes disso, os primeiros batimentos saem sem bipe.
 - Serial: `m,n,movimento,energia` a 1 Hz (`n` do PPG, energia em g com 3 casas).
 
 ## Hardware (`imu.c`)
@@ -75,12 +78,19 @@ de um BPM errado. Sentado nada muda (os limites reproduzem os do #138).
 
 ## Limites
 
-- O acelerômetro do PhysioNet é outro módulo, em outro ponto (pulso/dedo): a equivalência do limiar
+- O acelerômetro do PhysioNet é outro módulo, em outro ponto: a equivalência do limiar
   (0,010 g) com o MPU6050 da placa **não está provada** pelo dataset. Na placa, parado ficou em 0,002 a
   0,004 g e balançando o braço com o dedo no sensor, de 0,02 a 0,18 g.
 - O limiar é binário: não distingue "movimento que estraga o PPG" de "movimento que não estraga" (a
   respiração, um tremor leve). Só mede o movimento do sensor.
-- A flag leva 1 s para subir (a janela) e há até 1 s de espera pelo julgamento da qualidade.
+- A flag sobe assim que a energia da janela de 1 s passa do limiar: rápido com movimento forte (no protótipo,
+  balanço de 1,5 Hz: ~70 ms a 0,1 g, ~130 ms a 0,05 g, ~0,5 s a 0,02 g). Depois, até 1 s de espera pelo
+  julgamento da qualidade.
+- O `analise.cadeia --replay` refaz a cadeia no PC **sem** a flag de movimento (a serial não manda a flag
+  usada em cada julgamento): numa captura com movimento ele acusa diferenças falsas em `t,` e `h,`. Só vale
+  para capturas sem movimento (ou sem IMU).
+- A tabela "só sem movimento" é uma aproximação: tira os batimentos dentro da flag, sem reproduzir o
+  julgamento de 1 s da cadeia. Como a flag fica 0% ou 100% do tempo, isso não muda a conclusão.
 
 ## Testes
 

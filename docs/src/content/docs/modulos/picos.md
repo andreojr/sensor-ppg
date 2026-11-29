@@ -265,8 +265,7 @@ são quase todas positivas e não simétricas. Andando é pior que correndo
 nestes dados. Nenhum registro foi tirado da conta.
 
 **Com o detector de movimento: o caso com movimento é vetado, não corrigido.** O detector
-de movimento pelo acelerômetro (PR #157, **ainda não está na `main`**; o que segue vale
-com ele aplicado) liga uma flag quando a energia do movimento passa de 0,010 g; com ela
+de movimento pelo acelerômetro (#157) liga uma flag quando a energia do movimento passa de 0,010 g; com ela
 ligada, a `qualidade` julga o sinal não usável e a tela mostra "SINAL RUIM: NAO MEXA" no
 lugar do BPM, sem HRV. Rodado sobre o acelerômetro dos mesmos registros e trechos
 (`uv run python -m analise.movimento_validacao`, no #157):
@@ -283,8 +282,7 @@ mostrado**. O acelerômetro **descarta, não corrige**: não sobra trecho sem mo
 nesses registros para medir de novo, então o erro não diminui, a medida some. Se a flag
 for ignorada, o erro andando continua o da tabela acima. Sentado, tirar os trechos com
 flag não muda os limites (RMSSD de −12,2 a +18,3 ms nos dois casos). Ressalvas do #157:
-o limiar foi calibrado com o acelerômetro do PhysioNet, que é de outro módulo (no
-pulso), e o teste na placa, com o MPU6050, foi curto.
+o limiar foi calibrado com o acelerômetro do PhysioNet, que é de outro módulo, e o teste na placa, com o MPU6050, foi curto.
 
 Os 66 juntos (só como contexto): BPM do picos com viés de +0,45 bpm e limites de −10,1
 a +11,0 bpm; RMSSD com viés de +40 ms e limites de −74 a +154 ms.

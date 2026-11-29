@@ -158,6 +158,10 @@ A entrada é o bruto, e não as cruas, porque a serial perde ~0,1% das linhas cr
 cruas divergia depois da primeira perda. Linha `b,` perdida entra como a anterior
 repetida; linha embaralhada (n que volta sem ser reset) é descartada.
 
+Com o detector de movimento (#156), o replay ainda não recebe a flag que a placa usou em
+cada julgamento: numa captura **com movimento** ele acusa diferenças falsas nas linhas `t,` e
+`h,`. Vale para capturas sem movimento ou sem IMU.
+
 O `replay_cadeia` sem `--bruto` ainda refaz tudo a partir das cruas (decimação incluída);
 o `teste_replay` usa isso pra conferir a decimação, o preenchimento das perdidas e o reset.
 

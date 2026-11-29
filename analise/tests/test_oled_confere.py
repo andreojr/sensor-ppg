@@ -200,6 +200,15 @@ def test_cada_problema_de_integridade_sai_com_1(tmp_path, capsys, extra, trecho)
     assert trecho in saida
 
 
+def test_linha_de_movimento_nao_conta_como_estragada(tmp_path, capsys):
+    ev = sorted(sessao() + [(2.0, "m,50,1,0.123"), (3.0, "m,150,0,0.002")], key=lambda e: e[0])
+    codigo, _ = sai_com(tmp_path, ev, capsys)
+    assert codigo == 0
+    ev = sorted(sessao() + [(2.0, "m,50,1")], key=lambda e: e[0])  # falta um campo
+    codigo, saida = sai_com(tmp_path, ev, capsys)
+    assert codigo == 1 and "linhas estragadas" in saida
+
+
 def test_descartadas_dentro_do_limite_passam(tmp_path, capsys):
     ev = sessao() + [(2.0, "# tela: d_descartadas 5")]
     ev.sort(key=lambda e: e[0])
