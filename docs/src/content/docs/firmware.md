@@ -1060,12 +1060,13 @@ candidato pendente do picos), como as linhas `p,`. **Testado na placa (bipe por 
 
 ## Recuperação de falhas
 
-Três recuperações automáticas, para a placa voltar sozinha de um travamento durante a medida. Elas **não consertam a causa elétrica provável** (ruído, mau contato, reset no meio de uma transferência): só recuperam. Nenhuma linha nova na serial.
+Três recuperações automáticas (mais o IMU, que só se desliga sem travar), para a placa voltar sozinha de um travamento durante a medida. Elas **não consertam a causa elétrica provável** (ruído, mau contato, reset no meio de uma transferência): só recuperam. Nenhuma linha nova na serial.
 
 | Recuperação | Quando age | O que faz | Limite |
 |---|---|---|---|
 | I2C3 (`destrava_i2c3`, `display.c`) | No `display_init` e a cada falha de envio ao display | `HAL_I2C_DeInit`, 9 pulsos no SCL (PA8) com o SDA (PB4) solto e um STOP, e depois o `HAL_I2C_Init`. Leva ~0,2 ms (espera por laço curto, sem `HAL_Delay`), cabe numa volta do laço (a mais longa é ~16 ms, limite 37,5 ms). | O OLED pode segurar o SDA em baixo no meio de um byte e um reset do microcontrolador não solta o chip (medido: BUSY da I2C3 preso, SDA=0, SCL=1, sem erro da HAL). Se o chip travar de outro jeito, o display se desliga depois de 3 falhas seguidas e tenta religar (`display_init` de novo) a cada 2 s, sem travar o laço (~17 ms por tentativa com o chip ausente, ~28 ms uma vez quando ele volta). Um OLED que perde a energia e volta responde com ACK sem a configuração: não é detectado, só um reset resolve. |
 | Sensor (`recupera`, `sensor.c`) | Sem amostras por 1000 ms | `max30102_init` de novo (reset e configuração completa, acende os LEDs). Se falhar, reinicia a I2C1 e tenta de novo 1 s depois, sem desistir. | A cadeia de PDS não é reiniciada: o trecho sem sinal sai como qualidade ruim. Se o SDA da I2C1 ficar preso pelo sensor, `DeInit`/`Init` não solta (a `destrava_i2c1` do `main.c` só roda no boot). |
+| IMU (`imu_tarefa`, `imu.c`, I2C2) | Leitura do MPU6050 que falha | `HAL_I2C_DeInit`/`HAL_I2C_Init` e tenta na próxima amostra; depois de 3 falhas seguidas desliga o IMU (`valido = false`, a cadeia segue sem detector de movimento, o BPM não fica escondido). 500 ms sem INT também invalidam. | Não religa sem reset. Não há destrava de verdade (9 pulsos) na I2C2, nem no boot: um SDA preso pelo MPU deixa a sessão sem detector. Com o barramento preso, cada falha custa até ~30 ms (espera de BUSY da HAL), no máximo 3 vezes. |
 | Watchdog independente (IWDG, `main.c`) | Se o laço principal parar de voltar por ~2 s | Reinicia o microcontrolador. LSI ~32 kHz, prescaler /64, recarga 1000. Alimentado depois do `app_laco()`. | Ligado direto nos registradores (só em blocos `USER CODE`, sobrevive à regeneração do CubeMX), depois do `app_init`: o boot não é coberto. Parado no debugger. As bancadas (`BANCADA_*`) rodam no `app_init`, antes dele. |
 
 ## Laço simples, sem RTOS

@@ -41,7 +41,7 @@ bool imu_init(I2C_HandleTypeDef *hi2c)
     if (!ativo)
         return false;
     ativo = escreve(0x6B, 0x01)    /* acorda, relógio do giro X */
-            && escreve(0x1A, 0x03) /* filtro digital de 42 Hz: a taxa base cai pra 1 kHz */
+            && escreve(0x1A, 0x03) /* filtro digital de 44 Hz (acelerômetro): a taxa base cai pra 1 kHz */
             && escreve(0x19, 9)    /* 1 kHz / 10 = 100 Hz */
             && escreve(0x1C, 0x00) /* ±2 g */
             && escreve(0x37, 0x00) /* INT ativo alto, push-pull, pulso */

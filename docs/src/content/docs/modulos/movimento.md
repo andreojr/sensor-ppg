@@ -41,8 +41,8 @@ BPM nesses momentos.
 
 MPU6050 no endereço 0x68, **I2C2** (PB10 SCL, PB3 SDA, 100 kHz), só dele: não disputa o barramento com o sensor
 (I2C1) nem com o display (I2C3). INT de dado pronto no PA7 (borda de subida, pulso), compartilhando a IRQ
-`EXTI9_5` com o INT do MAX30102. Configuração: filtro digital de 42 Hz, divisor 9 (100 Hz), ±2 g. A cada volta do
-laço, se o INT avisou, lê 6 bytes (~0,8 ms) com prazo de 5 ms; no máximo uma amostra por volta (o laço mais
+`EXTI9_5` com o INT do MAX30102. Configuração: filtro digital de 44 Hz, divisor 9 (100 Hz), ±2 g. A cada volta do
+laço, se o INT avisou, lê 6 bytes (~0,8 ms) com prazo de 5 ms (com o barramento preso, a HAL espera o BUSY por até 25 ms: até ~30 ms por falha, no máximo 3 vezes antes de desligar o IMU; os laços longos que perdem amostras do IMU também esticam um pouco a janela de "1 s" e a espera de "2 s", que contam amostras); no máximo uma amostra por volta (o laço mais
 longo, ~16 ms, perde alguma: a janela de 1 s aguenta). Inofensivo por padrão: chip ausente, 3 falhas seguidas ou
 500 ms sem INT dão `valido = false`.
 

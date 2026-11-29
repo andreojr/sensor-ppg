@@ -4,7 +4,7 @@
  * Uma amostra de aceleração (ax, ay, az em g, ~100 Hz) por vez. A energia do movimento é o
  * desvio padrão da magnitude |a| = sqrt(ax² + ay² + az²) nos últimos MOVIMENTO_JANELA
  * pontos (1 s). A gravidade é constante em |a|, então parado (qualquer orientação) o desvio
- * fica em ~0,002 g; andando passa de 0,03 g e correndo de 0,09 g (PhysioNet, 45 registros:
+ * fica em ~0,002 g; andando passa de 0,03 g e correndo de 0,077 g (PhysioNet, 66 registros:
  * ver docs/src/content/docs/modulos/movimento.md).
  *
  * Flag "movimento": liga quando o desvio passa de MOVIMENTO_LIMIAR_G e só desliga depois
