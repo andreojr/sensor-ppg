@@ -262,8 +262,29 @@ maior o valor medido; por isso, nos gráficos de HRV, os pontos sobem em diagona
 x é a média, que o valor inflado também puxa), e não porque o erro cresça com o HRV de
 verdade. Os limites de ±1,96 DP com movimento são só ilustrativos: as diferenças do HRV
 são quase todas positivas e não simétricas. Andando é pior que correndo
-nestes dados. Trabalho futuro: um acelerômetro para marcar e descartar os trechos com
-movimento. Nenhum registro foi tirado da conta.
+nestes dados. Nenhum registro foi tirado da conta.
+
+**Com o detector de movimento: o caso com movimento é vetado, não corrigido.** O detector
+de movimento pelo acelerômetro (PR #157, **ainda não está na `main`**; o que segue vale
+com ele aplicado) liga uma flag quando a energia do movimento passa de 0,010 g; com ela
+ligada, a `qualidade` julga o sinal não usável e a tela mostra "SINAL RUIM: NAO MEXA" no
+lugar do BPM, sem HRV. Rodado sobre o acelerômetro dos mesmos registros e trechos
+(`uv run python -m analise.movimento_validacao`, no #157):
+
+| Atividade | Flag de movimento ligada (fração dos 60 s) |
+|---|---|
+| Sentado | 0% na mediana (de 4 a 25% em 4 dos 22 registros) |
+| Andando | 100% nos 22 registros |
+| Correndo | 100% nos 22 registros |
+
+Ou seja, os registros andando e correndo, onde o erro é grande (RMSSD com viés de
++81 ms andando), são **todos reconhecidos como movimento, e o resultado não é
+mostrado**. O acelerômetro **descarta, não corrige**: não sobra trecho sem movimento
+nesses registros para medir de novo, então o erro não diminui, a medida some. Se a flag
+for ignorada, o erro andando continua o da tabela acima. Sentado, tirar os trechos com
+flag não muda os limites (RMSSD de −12,2 a +18,3 ms nos dois casos). Ressalvas do #157:
+o limiar foi calibrado com o acelerômetro do PhysioNet, que é de outro módulo (no
+pulso), e o teste na placa, com o MPU6050, foi curto.
 
 Os 66 juntos (só como contexto): BPM do picos com viés de +0,45 bpm e limites de −10,1
 a +11,0 bpm; RMSSD com viés de +40 ms e limites de −74 a +154 ms.
