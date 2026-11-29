@@ -5,7 +5,7 @@ O filtro/ é um FIR de fase linear, e o picos/ desconta dele um atraso constante
 dele, com o detector de verdade (picos.detecta, o mesmo da cadeia) e o HRV de
 verdade (hrv.Hrv):
 
-  - deslocamento do pico, em ms, contra o mesmo passa-faixa de fase zero
+  - deslocamento do pico, em ms, contra um passa-faixa de fase zero
     (filtfilt, a referência da fonte falsa), por registro;
   - o melhor atraso constante pra cada filtro e o que sobra depois dele: é o
     que um PPG_ATRASO_AMOSTRAS consegue corrigir;
@@ -37,6 +37,23 @@ REFERENCIA = "fase zero (referência)"
 FIR = f"FIR {filtro.N_COEF} (nosso)"
 
 
+def so_ganho(ordem: int) -> Callable[[np.ndarray], np.ndarray]:
+    """Controle: o ganho |H(f)| do IIR de uma ordem, aplicado com fase zero (pela FFT).
+
+    Separa o que é do ganho (forma da banda) do que é da fase: o que o IIR causal
+    erra a mais que este controle é da fase.
+    """
+    sos = signal.butter(ordem // 2, filtro.BANDA_HZ, btype="band", fs=FS_HZ, output="sos")
+
+    def f(x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=np.float64) - x[0]
+        nfft = 1 << (int(np.ceil(np.log2(len(x)))) + 1)
+        _, h = signal.sosfreqz(sos, worN=np.fft.rfftfreq(nfft, 1 / FS_HZ), fs=FS_HZ)
+        return np.fft.irfft(np.fft.rfft(x, nfft) * np.abs(h), nfft)[: len(x)]
+
+    return f
+
+
 def caminhos() -> dict[str, tuple[Callable[[np.ndarray], np.ndarray], float]]:
     """Filtro e atraso nominal (amostras) que o picos/ teria que descontar."""
     return {
@@ -44,6 +61,8 @@ def caminhos() -> dict[str, tuple[Callable[[np.ndarray], np.ndarray], float]]:
         FIR: (filtro.filtra, float(filtro.ATRASO)),
         "IIR Butterworth 2": (lambda x: filtro.iir(x, 2), 0.0),
         "IIR Butterworth 4": (lambda x: filtro.iir(x, 4), 0.0),
+        "ganho do IIR 2, fase 0": (so_ganho(2), 0.0),
+        "ganho do IIR 4, fase 0": (so_ganho(4), 0.0),
     }
 
 

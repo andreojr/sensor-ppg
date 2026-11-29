@@ -65,8 +65,8 @@ o pico "certo", sem atraso nenhum.
   nos 22 registros `sit` de 300 s (seção abaixo) o de ordem 2 atrasa o pico na
   maioria deles, mesmo abaixo de 85 bpm: a tendência pela fundamental só
   aparece clara no de ordem 4.
-  Não existe um `PPG_ATRASO_AMOSTRAS` que sirva pra todo mundo, e de
-  −183 a +56 ms é bem mais que o RMSSD inteiro.
+  Não existe um `PPG_ATRASO_AMOSTRAS` que sirva pra todo mundo: de −183 a
+  +56 ms de um registro pro outro.
 - Dentro do mesmo registro, a FC varia de batimento a batimento, então o pico
   do IIR também oscila (16 a 52 ms). Isso vai direto pro IBI e pro HRV.
 - No FIR, o pico fica a poucos ms da referência em qualquer FC. O que sobra
@@ -94,9 +94,14 @@ da fase.
 | **FIR 201 (nosso)** | **−2,6 (−9,2..1,4)** | **3,3** | **7,4** | **2,0** | **4,5** |
 | IIR Butterworth 2 | 37,3 (−40,2..55,9) | 25,5 | 28,7 | 6,5 | 21,3 |
 | IIR Butterworth 4 | −25,0 (−156,7..52,2) | 58,9 | 61,1 | 18,8 | 52,8 |
+| ganho do IIR 2, fase zero (controle) | 20,7 (10,9..27,5) | 4,4 | 10,0 | 2,3 | 5,5 |
+| ganho do IIR 4, fase zero (controle) | 13,8 (7,6..18,7) | 2,1 | 8,3 | 2,1 | 4,6 |
 
 Erros RMS, mediana dos 22 registros. O HRV de referência (ECG) tem mediana de
-SDNN 49 ms e RMSSD 33 ms.
+SDNN 49 ms e RMSSD 33 ms. As duas últimas linhas são um controle: o mesmo
+ganho $|H(f)|$ de cada IIR, aplicado com fase zero. Elas separam o que é do
+ganho (a forma da banda, diferente da referência, que é um Butterworth de
+ordem 2 aplicado ida e volta) do que é da fase.
 
 ![Atraso de grupo dos três filtros e erro do RMSSD por registro](../../../assets/filtro_fase_pico.png)
 
@@ -107,10 +112,16 @@ SDNN 49 ms e RMSSD 33 ms.
 - **Com o IIR, o HRV deixa de servir.** O IIR de ordem 2 erra o RMSSD em 21
   ms, 65% do RMSSD típico (33 ms). O de ordem 4 erra em 53 ms, mais que o
   próprio RMSSD. O SDNN sofre menos, porque é dominado pela variação lenta,
-  mas também triplica.
+  mas também cresce (3× na ordem 2, 9× na ordem 4).
+- **É a fase, não o ganho.** Com o mesmo ganho dos IIR e fase zero (as linhas
+  de controle), o RR e o HRV voltam ao nível do fase zero (RMSSD 5,5 e 4,6 ms)
+  e a variação no registro cai para 4,4 e 2,1 ms. Já o deslocamento médio do
+  pico mistura as duas coisas: só o ganho desloca +21 ms (ordem 2) e +14 ms
+  (ordem 4), e o resto da primeira coluna do IIR é da fase.
 - **Por quê:** à esquerda, o atraso de grupo. O do FIR é 1000 ms em todas as
   frequências, uma reta. O do IIR de ordem 4 vai de ~580 ms em 0,5 Hz a ~100 ms
-  em 2 Hz, justamente na faixa da fundamental do pulso (a faixa cinza). Cada
+  em 2 Hz; só dentro da faixa da fundamental do pulso (a faixa cinza) já varia
+  de ~230 a ~100 ms. Cada
   componente da onda atrasa diferente, a onda se deforma, e o pico se desloca
   conforme a FC e a forma do pulso de cada pessoa. A FC varia batimento a
   batimento, então o pico do IIR também oscila dentro do mesmo registro
@@ -129,14 +140,16 @@ SDNN 49 ms e RMSSD 33 ms.
    amostra (−2,6 ms, a mediana dos registros), e mesmo ela deixa 2,4 ms RMS
    (pior: 6,6 ms): o que sobra vem da diferença de ganho entre o FIR e o
    Butterworth da referência, não da fase. Como a constante é um número
-   inteiro de amostras, trocar pra 99 ou 101 erraria 10 ms em todo pico.
+   inteiro de amostras, trocar pra 99 ou 101 erraria cerca de 10 ms em todo
+   pico.
 3. **Pro IIR não existe valor certo.** O melhor atraso constante pro IIR de
    ordem 2 seria +3,7 amostras, e mesmo assim sobram 21,7 ms RMS entre
    registros (pior: 77,5 ms). Pro de ordem 4, −2,5 amostras e 57,7 ms RMS
-   (pior: 131,7 ms). Isso é só a parte entre registros (a média de cada um);
-   dentro de cada registro o pico ainda varia de batimento a batimento (coluna
-   "Variação no registro" da tabela). Qualquer constante deixa um erro maior
-   que o RMSSD que se quer medir.
+   (pior: 131,7 ms). Isso é só a parte entre registros (a média de cada um),
+   e erra o instante absoluto do pico (tempo de trânsito, comparação com o
+   ECG). O que estraga o HRV é outra coisa, que nenhuma constante corrige: a
+   variação de batimento a batimento dentro do registro (desvio padrão de 25 e
+   59 ms, coluna "Variação no registro"), que entra direto no RR.
 4. **Pro HRV, só os intervalos importam**, e um atraso constante se cancela no
    RR. A constante serve pro instante absoluto do pico (comparar com o ECG da
    fonte falsa, tempo de trânsito do pulso), e por isso ela tem que ser a mesma

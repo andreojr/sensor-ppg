@@ -36,7 +36,7 @@ def rapido() -> dict[str, fase_pico.Resultado]:
 
 
 def test_atraso_de_grupo():
-    f = np.linspace(0.8, 2.5, 20)
+    f = np.linspace(0.5, 4.0, 40)
     assert fase_pico.atraso_de_grupo(fase_pico.FIR, f) == pytest.approx(filtro.ATRASO, abs=1e-6)
     iir = fase_pico.atraso_de_grupo("IIR Butterworth 4", f)
     assert iir.max() - iir.min() > 10  # mais de 100 ms de diferença dentro da banda do pulso
