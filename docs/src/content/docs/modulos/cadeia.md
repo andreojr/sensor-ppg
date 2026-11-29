@@ -80,7 +80,8 @@ mais recente):
 | `hrv.valido`, `hrv.sdnn_ms`, `hrv.rmssd_ms` | a cada saída do HRV no tempo |
 | `hrv.lf_hf_valido`, `hrv.lf_hf` | a cada conta do LF/HF (a cada 5 s); a saída do HRV no tempo não mexe neles |
 | `respiracao` | a cada estimativa (1 por segundo) |
-| `qualidade` | a cada julgamento |
+| `qualidade` | a cada julgamento (com a flag de movimento ligada sai `usavel` falso, índice 0) |
+| `movimento` | a cada volta do laço, por `cadeia_movimento()` (do acelerômetro, ver [Movimento](../movimento/)) |
 | `spo2` | a cada estimativa (1 por segundo, do **bruto**); é uma ESTIMATIVA, sem calibração |
 
 Entre dois julgamentos, `bpm_picos.valido` mantém a última decisão e o número
@@ -113,6 +114,7 @@ A `s,n,valido,spo2,r` (SpO2 **estimada** com 2 casas, R com 3) é a da SpO2, ver
 [SpO2](../spo2/). A `l,n,valido,lf_hf` (LF/HF com 3 casas; 0 quando inválido) é nova: sai uma a cada
 5 s, na amostra em que a conta terminou; o `analise.captura` grava em
 `<nome>_lfhf.csv` e o `--replay` confere (tolerância 0,01).
+A `m,n,movimento,energia` (flag e energia em g, 1 Hz) vem de `linhas_movimento()`, fora do `linhas_cadeia()`: o `n` é o do PPG e o `analise.captura` grava em `<nome>_movimento.csv`.
 Fica em `pds/` pra o replay no PC escrever exatamente o que a placa manda.
 
 ## Testes
