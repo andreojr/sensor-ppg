@@ -11,6 +11,15 @@ Cada registro (60 s a partir de 30 s, o mesmo trecho da fonte falsa) dá um par
 Bland-Altman: no eixo x a média dos dois métodos, no y a diferença (cadeia - ECG).
 Viés = média das diferenças; limites de concordância = viés ± 1,96 desvio padrão.
 
+Os limites são calculados por atividade (sit, walk, run: 22 pessoas cada). Sentado é
+o resultado principal; andando e correndo mostram o limite do método com movimento.
+O conjunto dos 66 entra só como contexto: cada pessoa aparece 3 vezes, e as
+atividades têm dispersões muito diferentes.
+
+O HRV aqui vem direto dos RR válidos do detector de picos, sem passar pelo módulo
+hrv (janela, cobertura, rr_usado da qualidade) nem pela decisão do que vai para a
+tela. O BPM do picos é a média dos RR válidos dos 60 s, não o bpm_picos da tela.
+
 O sensor real não tem referência contínua (só o BPM do relógio, anotado à mão
 nas tabelas de qualidade.md). Ele entra como comparação qualitativa e limitação,
 não aqui: este script só usa o PhysioNet.
@@ -115,58 +124,76 @@ def coleta(nomes: list[str]) -> dict[str, np.ndarray]:
     return saida
 
 
+def _atividade(dados: dict[str, np.ndarray]) -> np.ndarray:
+    return np.array([n.rsplit("_", 1)[1] for n in dados["registro"]])
+
+
 def tabela(dados: dict[str, np.ndarray]) -> str:
+    """Markdown: uma tabela por atividade e, por último, o conjunto (só contexto)."""
+    atividade = _atividade(dados)
+    grupos = [(a, atividade == a) for a in ATIVIDADES if np.any(atividade == a)]
+    grupos.append(("todos (contexto)", np.ones(len(atividade), bool)))
     linhas = [
-        "| Grandeza | Registros | Viés | DP da diferença | Limite inferior | Limite superior |",
-        "|---|---|---|---|---|---|",
+        (
+            "| Atividade | Grandeza | Registros | Viés | DP da diferença | Limite inferior "
+            "| Limite superior |"
+        ),
+        "|---|---|---|---|---|---|---|",
     ]
-    for chave, rotulo, un in GRANDEZAS:
-        c = Concordancia.de(dados[chave][:, 0], dados[chave][:, 1])
-        linhas.append(
-            f"| {rotulo} | {c.n} | {c.vies:+.2f} {un} | {c.dp:.2f} {un} | "
-            f"{c.inferior:+.2f} {un} | {c.superior:+.2f} {un} |"
-        )
+    for nome, m in grupos:
+        for chave, rotulo, un in GRANDEZAS:
+            c = Concordancia.de(dados[chave][m, 0], dados[chave][m, 1])
+            linhas.append(
+                f"| {nome} | {rotulo} | {c.n} | {c.vies:+.2f} {un} | {c.dp:.2f} {un} | "
+                f"{c.inferior:+.2f} {un} | {c.superior:+.2f} {un} |"
+            )
     return "\n".join(linhas)
 
 
 def figura(dados: dict[str, np.ndarray], destino: Path = DESTINO) -> Path:
+    """Uma linha de gráficos por atividade (viés e limites dela), uma coluna por grandeza."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     cores = {"sit": "#1b9e77", "walk": "#d95f02", "run": "#7570b3"}
-    fig, eixos = plt.subplots(2, 2, figsize=(11, 8))
-    atividade = np.array([n.rsplit("_", 1)[1] for n in dados["registro"]])
-    for ax, (chave, rotulo, un) in zip(eixos.ravel(), GRANDEZAS, strict=True):
-        cadeia, ecg = dados[chave][:, 0], dados[chave][:, 1]
-        media, dif = (cadeia + ecg) / 2, cadeia - ecg
-        for a in ATIVIDADES:
-            m = atividade == a
-            ax.scatter(media[m], dif[m], s=18, color=cores[a], label=a, alpha=0.85)
-        c = Concordancia.de(cadeia, ecg)
-        ax.axhline(0, color="0.7", lw=0.8)
-        ax.axhline(c.vies, color="k", lw=1.2)
-        for lim in (c.inferior, c.superior):
-            ax.axhline(lim, color="k", lw=1, ls="--")
-        for y, txt in ((c.vies, "viés"), (c.superior, "+1,96 DP"), (c.inferior, "−1,96 DP")):
-            ax.annotate(
-                f"{txt} {y:+.1f}",
-                (1, y),
-                xycoords=("axes fraction", "data"),
-                xytext=(-4, 3),
-                textcoords="offset points",
-                ha="right",
-                fontsize=8,
-            )
-        ax.set_title(f"{rotulo} (n = {c.n})")
-        ax.set_xlabel(f"média cadeia e ECG ({un})")
-        ax.set_ylabel(f"cadeia − ECG ({un})")
-    eixos[0, 0].legend(fontsize=8, loc="upper left")
-    fig.suptitle("Bland-Altman: cadeia do sensor-ppg contra o ECG do PhysioNet")
+    nomes = {"sit": "sentado", "walk": "andando", "run": "correndo"}
+    atividade = _atividade(dados)
+    linhas = [a for a in ATIVIDADES if np.any(atividade == a)]
+    fig, eixos = plt.subplots(
+        len(linhas), len(GRANDEZAS), figsize=(16, 3.6 * len(linhas)), squeeze=False
+    )
+    for lin, a in enumerate(linhas):
+        m = atividade == a
+        for ax, (chave, rotulo, un) in zip(eixos[lin], GRANDEZAS, strict=True):
+            cadeia, ecg = dados[chave][m, 0], dados[chave][m, 1]
+            media, dif = (cadeia + ecg) / 2, cadeia - ecg
+            ax.scatter(media, dif, s=18, color=cores[a], alpha=0.85)
+            c = Concordancia.de(cadeia, ecg)
+            ax.axhline(0, color="0.7", lw=0.8)
+            ax.axhline(c.vies, color="k", lw=1.2)
+            for lim in (c.inferior, c.superior):
+                ax.axhline(lim, color="k", lw=1, ls="--")
+            for y, txt in ((c.vies, "viés"), (c.superior, "+1,96 DP"), (c.inferior, "−1,96 DP")):
+                ax.annotate(
+                    f"{txt} {y:+.1f}",
+                    (1, y),
+                    xycoords=("axes fraction", "data"),
+                    xytext=(-4, 3),
+                    textcoords="offset points",
+                    ha="right",
+                    fontsize=8,
+                )
+            ax.set_title(f"{nomes[a]}: {rotulo} (n = {c.n})", fontsize=10)
+            ax.set_xlabel(f"média cadeia e ECG ({un})", fontsize=8)
+            ax.set_ylabel(f"cadeia − ECG ({un})", fontsize=8)
+    fig.suptitle(
+        "Bland-Altman por atividade: sensor-ppg contra o ECG do PhysioNet (60 s por registro)"
+    )
     fig.tight_layout()
     destino.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(destino, dpi=110)
+    fig.savefig(destino, dpi=100)
     return destino
 
 
