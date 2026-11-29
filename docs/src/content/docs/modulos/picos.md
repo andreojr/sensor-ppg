@@ -189,7 +189,7 @@ batimentos deslocados saindo com `rr_valido = true` (RR de 679 e 894 ms contra
 que o HRV enxerga (e a validação por pares casados não mostra), nos 5 registros
 "sentado": **nenhum RR marcado como válido destoa mais de 15% dos intervalos do
 ECG**, e o erro do RMSSD fica entre −0,2 e 4,2 ms. Isso vale **só para sentado** (s1 a
-s5); com movimento o erro do HRV é muito maior (andando, viés de +92 ms no RMSSD): ver
+s5); com movimento o erro do HRV é muito maior (andando, viés de +81 ms no RMSSD): ver
 [Concordância com o ECG](#concordância-com-o-ecg-bland-altman), abaixo. O teste
 `test_corcova_antes_do_pico_nao_toma_o_lugar` reproduz o defeito.
 
@@ -210,7 +210,9 @@ Cada registro dá um par (sensor-ppg, ECG) por grandeza:
 - **BPM da FFT:** média das saídas válidas do [espectral](../espectral/), contra o BPM do
   ECG na janela de cada saída.
 - **SDNN e RMSSD:** dos RR válidos do **detector de picos**, direto, **sem passar pelo
-  módulo [hrv](../hrv/)** (janela, cobertura, `rr_usado` da qualidade), contra os RR do ECG.
+  módulo [hrv](../hrv/)** (janela, cobertura, `rr_usado` da qualidade), contra os RR do ECG
+  (picos R a 500 Hz). No RMSSD, um RR rejeitado quebra a sequência: só entram diferenças
+  entre dois RR válidos seguidos, a mesma regra do módulo `hrv`.
 
 No eixo x, a média dos dois; no y, a diferença (sensor-ppg − ECG). Viés = média das
 diferenças; limites de concordância = viés ± 1,96 desvio padrão. Os limites são **por
@@ -223,15 +225,16 @@ de `analise/`: `uv run python -m analise.bland_altman` (tabela e figura).
 
 | Grandeza | Viés | Limites de concordância (95%) |
 |---|---|---|
-| BPM do picos | +0,09 bpm | −1,01 a +1,19 bpm |
-| BPM da FFT | −0,09 bpm | −0,28 a +0,10 bpm |
-| SDNN | +2,8 ms | −14,6 a +20,1 ms |
-| RMSSD | +2,8 ms | −15,9 a +21,4 ms |
+| BPM do picos | +0,09 bpm | −1,0 a +1,2 bpm |
+| BPM da FFT | −0,09 bpm | −0,28 a +0,11 bpm |
+| SDNN | +2,9 ms | −14,4 a +20,2 ms |
+| RMSSD | +3,1 ms | −12,2 a +18,3 ms |
 
-Sentado, o BPM concorda com o ECG em ±1 bpm, e o HRV tem viés de ~3 ms. Os limites do
-HRV são puxados por um registro, o `s17_sit` (SDNN 98 contra 57 ms, RMSSD 94 contra 53
-ms), que também erra no [estudo da fase do filtro](../filtro/): ali o problema é o sinal.
-Sem ele, os outros 21 ficam dentro de ±14 ms (e o BPM do picos dentro de ±0,3 bpm). O BPM da FFT tem limites estreitos porque
+Sentado, o BPM concorda com o ECG de −1,0 a +1,2 bpm, e o HRV tem viés de ~3 ms. Os
+limites do HRV são puxados por um registro, o `s17_sit` (SDNN 98 contra 57 ms, RMSSD 85
+contra 52 ms), de perfusão baixa (ver [qualidade](../qualidade/)), que também é o pior
+no [estudo da fase do filtro](../filtro/): ali o problema é o sinal. Sem ele, os outros
+21 ficam dentro de ±12 ms (e o BPM do picos dentro de ~0,3 bpm). O BPM da FFT tem limites estreitos porque
 aqui ele é a média de 60 s de saídas; saída a saída o erro é maior (p95 de 6,7 bpm, na
 página do [espectral](../espectral/)).
 
@@ -242,23 +245,28 @@ página do [espectral](../espectral/)).
 | Andando | BPM do picos | +0,8 bpm | −17,4 a +19,0 bpm |
 | Andando | BPM da FFT | −1,0 bpm | −29,6 a +27,6 bpm |
 | Andando | SDNN | +64 ms | −85 a +213 ms |
-| Andando | RMSSD | +92 ms | −66 a +250 ms |
+| Andando | RMSSD | +81 ms | −68 a +229 ms |
 | Correndo | BPM do picos | +0,5 bpm | −2,6 a +3,6 bpm |
 | Correndo | BPM da FFT | −2,9 bpm | −15,1 a +9,4 bpm |
 | Correndo | SDNN | +20 ms | −30 a +70 ms |
-| Correndo | RMSSD | +38 ms | −45 a +122 ms |
+| Correndo | RMSSD | +37 ms | −39 a +112 ms |
 
 **O que isso mostra:** o sensor-ppg é para uso portátil, e com movimento o método não
 segura. O movimento do braço e do dedo põe no sinal oscilações na mesma faixa do pulso;
 o filtro não tem como separá-las, e o detector de picos às vezes as marca como
-batimento. O BPM médio de 60 s ainda fica perto (viés < 3 bpm), mas um registro pode
-errar até ~30 bpm (picos) ou ~50 bpm (FFT), e o HRV fica inútil: os RR falsos inflam o SDNN e o RMSSD, e o
-erro cresce com o valor (o leque nos gráficos de HRV). Andando é pior que correndo
+batimento. Correndo, o BPM médio de 60 s do picos ainda fica em −2,6 a +3,6 bpm. Andando,
+o viés é pequeno só porque os erros de pessoas diferentes se cancelam: registro a
+registro, o erro chega a ~30 bpm (picos) e ~50 bpm (FFT), com limites de ±18 bpm no
+picos. O HRV fica inútil: os RR falsos inflam o SDNN e o RMSSD. Quanto mais RR falsos,
+maior o valor medido; por isso, nos gráficos de HRV, os pontos sobem em diagonal (o eixo
+x é a média, que o valor inflado também puxa), e não porque o erro cresça com o HRV de
+verdade. Os limites de ±1,96 DP com movimento são só ilustrativos: as diferenças do HRV
+são quase todas positivas e não simétricas. Andando é pior que correndo
 nestes dados. Trabalho futuro: um acelerômetro para marcar e descartar os trechos com
 movimento. Nenhum registro foi tirado da conta.
 
 Os 66 juntos (só como contexto): BPM do picos com viés de +0,45 bpm e limites de −10,1
-a +11,0 bpm; RMSSD com viés de +44 ms e limites de −81 a +170 ms.
+a +11,0 bpm; RMSSD com viés de +40 ms e limites de −74 a +154 ms.
 
 ### Placa com a fonte falsa
 

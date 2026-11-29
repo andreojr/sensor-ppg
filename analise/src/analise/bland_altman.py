@@ -82,19 +82,28 @@ class Concordancia:
         return cls(len(dif), vies, dp, vies - Z95 * dp, vies + Z95 * dp)
 
 
-def _medidas_ppg(f: fonte_falsa.FonteFalsa) -> tuple[np.ndarray, float]:
-    """RR válidos (ms) do picos e o BPM deles, no trecho da fonte falsa."""
+def _medidas_ppg(f: fonte_falsa.FonteFalsa) -> tuple[np.ndarray, np.ndarray, float]:
+    """RR válidos (ms) do picos, as diferenças entre RR válidos seguidos e o BPM deles.
+
+    Um RR rejeitado quebra a sequência: a diferença só entra quando os dois RR
+    seguidos são válidos (a mesma regra do módulo hrv).
+    """
     batimentos, _ = detecta(f.filtrado_ir)
-    rr = np.array([b.rr_ms for b in batimentos if b.rr_valido])
-    return rr, (60000.0 / rr.mean() if len(rr) else float("nan"))
+    todos = np.array([b.rr_ms for b in batimentos], dtype=float)
+    ok = np.array([b.rr_valido for b in batimentos], dtype=bool)
+    rr = todos[ok]
+    difs = np.diff(todos)[ok[1:] & ok[:-1]]
+    return rr, difs, (60000.0 / rr.mean() if len(rr) else float("nan"))
 
 
 def pares_registro(nome: str) -> dict[str, tuple[float, float]]:
     """(cadeia, ecg) de cada grandeza num registro. NaN onde não há medida."""
-    f = fonte_falsa.gera(physionet.carrega(nome), INICIO_S, DURACAO_S)
-    t_ecg = f.n_pico / FS_HZ
+    r = physionet.carrega(nome)
+    f = fonte_falsa.gera(r, INICIO_S, DURACAO_S)
+    # Picos R na taxa original (500 Hz), não arredondados para a grade de 100 Hz.
+    t_ecg = r.recorta(INICIO_S, INICIO_S + DURACAO_S).t_picos_ecg
     rr_ecg = np.diff(t_ecg) * 1000.0
-    rr_ppg, bpm_ppg = _medidas_ppg(f)
+    rr_ppg, difs_ppg, bpm_ppg = _medidas_ppg(f)
 
     saidas = [s for s in estima(f.filtrado_ir) if s.valido]
     fft, gab = [], []
@@ -107,12 +116,12 @@ def pares_registro(nome: str) -> dict[str, tuple[float, float]]:
             gab.append(g)
 
     nan = math.nan
-    tem = len(rr_ppg) >= 3 and len(rr_ecg) >= 3
+    tem = len(rr_ppg) >= 3 and len(difs_ppg) >= 2 and len(rr_ecg) >= 3
     return {
         "bpm_picos": (bpm_ppg, 60000.0 / rr_ecg.mean() if len(rr_ecg) else nan),
         "bpm_fft": (float(np.mean(fft)) if fft else nan, float(np.mean(gab)) if gab else nan),
         "sdnn": (hrv.sdnn(rr_ppg), hrv.sdnn(rr_ecg)) if tem else (nan, nan),
-        "rmssd": (hrv.rmssd(rr_ppg), hrv.rmssd(rr_ecg)) if tem else (nan, nan),
+        "rmssd": (hrv.rmssd_de_difs(difs_ppg), hrv.rmssd(rr_ecg)) if tem else (nan, nan),
     }
 
 
@@ -177,7 +186,7 @@ def figura(dados: dict[str, np.ndarray], destino: Path = DESTINO) -> Path:
                 ax.axhline(lim, color="k", lw=1, ls="--")
             for y, txt in ((c.vies, "viés"), (c.superior, "+1,96 DP"), (c.inferior, "−1,96 DP")):
                 ax.annotate(
-                    f"{txt} {y:+.1f}",
+                    f"{txt} {y:+.1f}".replace(".", ","),
                     (1, y),
                     xycoords=("axes fraction", "data"),
                     xytext=(-4, 3),
