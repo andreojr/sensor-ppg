@@ -67,8 +67,10 @@ o pico "certo", sem atraso nenhum.
   aparece clara no de ordem 4.
   Não existe um `PPG_ATRASO_AMOSTRAS` que sirva pra todo mundo: de −183 a
   +56 ms de um registro pro outro.
-- Dentro do mesmo registro, a FC varia de batimento a batimento, então o pico
-  do IIR também oscila (16 a 52 ms). Isso vai direto pro IBI e pro HRV.
+- Dentro do mesmo registro, o pico do IIR também oscila (16 a 52 ms aqui; 25 a
+  59 ms com o detector de verdade, abaixo). Não é só a FC variando: é a forma
+  de cada pulso, deformada pela fase (ver a seção abaixo). Isso vai direto pro
+  IBI e pro HRV.
 - No FIR, o pico fica a poucos ms da referência em qualquer FC. O que sobra
   vem da diferença de ganho entre os dois, não da fase.
 
@@ -80,7 +82,7 @@ o display, e mais memória e ciclos que um IIR. As duas coisas cabem
 
 A tabela acima usa um detector simples e 120 s. Com o `picos` (#23) e o `hrv`
 prontos, a comparação foi refeita com o caminho de verdade da cadeia, e esta é a
-medida final (os números do IIR são maiores aqui: o detector de verdade é mais
+medida final (a oscilação e o erro do RR do IIR são maiores aqui: o detector de verdade é mais
 sensível à onda deformada, e os registros têm 300 s):
 `uv run python -m analise.fase_pico`. Para cada um dos 22 registros `sit`
 (300 s, FC de 54 a 123 bpm), o bruto decimado passa por cada filtro, e o
@@ -157,9 +159,9 @@ ordem 2 aplicado ida e volta) do que é da fase.
 3. **Pro IIR não existe valor certo.** O melhor atraso constante pro IIR de
    ordem 2 seria +3,7 amostras, e mesmo assim sobram 21,7 ms RMS entre
    registros (pior: 77,5 ms). Pro de ordem 4, −2,5 amostras e 57,7 ms RMS
-   (pior: 131,7 ms). Isso é só a parte entre registros (a média de cada um),
-   e erra o instante absoluto do pico (tempo de trânsito, comparação com o
-   ECG). O que estraga o HRV é outra coisa, que nenhuma constante corrige: a
+   (pior: 131,7 ms). Esses números são só a diferença entre registros (a
+   média de cada um), e o que ela erra é o instante absoluto do pico (tempo de
+   trânsito, comparação com o ECG). O que estraga o HRV é outra coisa, que nenhuma constante corrige: a
    variação dentro do registro (desvio padrão de 25 e
    59 ms, coluna "Variação no registro"): a parte dela que muda de um
    batimento pro outro entra direto no RR.
