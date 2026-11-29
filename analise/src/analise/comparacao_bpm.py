@@ -52,7 +52,7 @@ class Metricas:
     erro_mediana: float
     erro_p95: float
     atraso_s: float
-    erro_inst: float  # mediana de |BPM - FC instantânea do ECG| no atraso do próprio método
+    erro_inst: float  # mediana de |BPM - FC do ECG suavizada em 5 RR| no melhor atraso do método
     estabilidade: float
     validos: float
 
@@ -163,7 +163,7 @@ def linha(rotulo: str, cs: list[Comparacao]) -> str:
 
 
 CABECALHO = (
-    "| {} | Erro mediano (bpm) | Erro p95 (bpm) | Erro contra a FC instantânea (bpm) "
+    "| {} | Erro mediano (bpm) | Erro p95 (bpm) | Erro contra a FC do ECG (5 RR, melhor atraso) "
     "| Atraso (s) | Estabilidade (bpm) | Válidos (%) |\n"
     "|---|---|---|---|---|---|---|"
 )
