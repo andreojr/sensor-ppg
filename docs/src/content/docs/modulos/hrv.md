@@ -273,8 +273,17 @@ registros do PhysioNet deram OK desde o boot e começando no meio.
 
 O HRV só fica válido depois de 45 s de RR aceitos. O `picos/` não sabe quando o sinal
 está ruim; desde o #128, o laço deixa de fora os RR dos trechos que o `qualidade/` marca
-como não usáveis (`rr_usado` = 0). Mesmo assim, a captura é em repouso, com o dedo parado:
-com movimento, sobra pouco RR aceito e o HRV não chega a valer.
+como não usáveis (`rr_usado` = 0). Mesmo assim, a captura é em repouso, com o dedo parado.
+Com movimento, a `qualidade` sozinha não basta: rodando a cadeia sobre o PhysioNet (sem o
+detector de movimento), o HRV ainda sai válido em 10 dos 22 registros andando e em 16 dos 22
+correndo, com o RMSSD acima do ECG (mediana por registro de +21 ms andando e +11 ms
+correndo; sentado, +2 ms). Quem impede esse número de aparecer é o detector de
+[movimento](../movimento/) (#156): com a flag ligada, a qualidade julga o sinal não usável e
+os RR do trecho não entram no HRV. Ele descarta o trecho, não corrige o HRV; com a flag
+ignorada, o erro continua. Ver também a [concordância com o
+ECG](../picos/#concordância-com-o-ecg-bland-altman). Reproduzir, de `analise/`:
+`uv run python -m analise.hrv_movimento` (~1 min; o casamento com o ECG é aproximado, pelo
+tempo de trânsito típico, então vale a ordem de grandeza).
 
 Isso confere a placa contra o Python. Se o valor faz sentido, sem ECG na placa,
 a referência é fisiológica:
