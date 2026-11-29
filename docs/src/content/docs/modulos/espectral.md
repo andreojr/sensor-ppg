@@ -193,12 +193,13 @@ tem BPM em 91% dos instantes, a FFT em 99,6% (o mesmo 99,6% da tabela da janela,
 
 - **Erro, e a referência importa:** a ordem dos dois depende de contra o que se mede.
   Contra `60 / média dos RR` na janela de 8 s, alinhada no fim da janela, o picos erra
-  menos (0,30 contra 0,73 bpm sentado; no `s2_sit` é o contrário). Contra a FC do ECG
+  menos (0,30 contra 0,73 bpm sentado) em 12 dos 15 registros; nos três do `s2` é o contrário. Contra a FC do ECG
   suavizada em 5 RR, no melhor atraso de cada método, a FFT erra menos na mediana de
   cada atividade (0,36 contra 0,64 bpm no geral). As duas referências são médias de RR,
   com janela e alinhamento diferentes (a segunda ainda escolhe o atraso que favorece
   cada método); os números não dizem qual delas é a FC "verdadeira". Em qualquer das
-  duas, os dois ficam abaixo de ~1 bpm na mediana.
+  duas, os dois ficam abaixo de ~1 bpm na mediana dos registros (registro a registro, o
+  picos chega a 1,7 a 4,6 bpm nos três do `s2`).
 - **Atraso:** o da FFT é metade da janela (4 s, como previsto); o do picos é parecido
   (~3,5 s), porque ele é a média dos 8 últimos RR. **Não é o atraso que separa os dois.**
 - **Estabilidade:** mediana de \|BPM[k] − BPM[k−1]\| entre saídas de 1 s. O próprio ECG,
@@ -209,7 +210,7 @@ tem BPM em 91% dos instantes, a FFT em 99,6% (o mesmo 99,6% da tabela da janela,
   BPM em parte do tempo em movimento (`s2_walk` 23%, `s3_run` 75%, `s3_walk` 79%).
 
 **O que a média esconde:** em `s2_walk` a FFT dá BPM válido o tempo quase todo e erra
-feio quando o artefato de movimento passa o pulso (44 a 86 bpm contra ~135 do ECG, p95
+feio quando o artefato de movimento passa o pulso (44 a 86 bpm em 5 instantes, contra ~133 do ECG, p95
 de 49,7 bpm). O picos recusa o ritmo (`valido = false`) em boa parte do registro (fica
 com BPM só 23% do tempo) e escapa desses erros grandes. Mas o que ele entrega ali é pior
 que a FFT nos mesmos instantes: nos 12 em que os dois têm BPM, o picos erra 2,66 bpm na
