@@ -78,8 +78,10 @@ o display, e mais memória e ciclos que um IIR. As duas coisas cabem
 
 ### Com o detector e o HRV de verdade (#32)
 
-A tabela acima usa um detector simples. Com o `picos` (#23) e o `hrv` prontos,
-a comparação foi refeita com o caminho de verdade da cadeia:
+A tabela acima usa um detector simples e 120 s. Com o `picos` (#23) e o `hrv`
+prontos, a comparação foi refeita com o caminho de verdade da cadeia, e esta é a
+medida final (os números do IIR são maiores aqui: o detector de verdade é mais
+sensível à onda deformada, e os registros têm 300 s):
 `uv run python -m analise.fase_pico`. Para cada um dos 22 registros `sit`
 (300 s, FC de 54 a 123 bpm), o bruto decimado passa por cada filtro, e o
 filtrado vai pro `picos.detecta()`, igual na cadeia. Os instantes vão pro
@@ -112,21 +114,31 @@ ordem 2 aplicado ida e volta) do que é da fase.
 - **Com o IIR, o HRV deixa de servir.** O IIR de ordem 2 erra o RMSSD em 21
   ms, 65% do RMSSD típico (33 ms). O de ordem 4 erra em 53 ms, mais que o
   próprio RMSSD. O SDNN sofre menos, porque é dominado pela variação lenta,
-  mas também cresce (3× na ordem 2, 9× na ordem 4).
+  mas também cresce (~3× na ordem 2 e ~10× na ordem 4, contra o fase zero).
 - **É a fase, não o ganho.** Com o mesmo ganho dos IIR e fase zero (as linhas
   de controle), o RR e o HRV voltam ao nível do fase zero (RMSSD 5,5 e 4,6 ms)
   e a variação no registro cai para 4,4 e 2,1 ms. Já o deslocamento médio do
   pico mistura as duas coisas: só o ganho desloca +21 ms (ordem 2) e +14 ms
-  (ordem 4), e o resto da primeira coluna do IIR é da fase.
+  (ordem 4), e o resto da primeira coluna do IIR é, aproximadamente, da fase.
 - **Por quê:** à esquerda, o atraso de grupo. O do FIR é 1000 ms em todas as
   frequências, uma reta. O do IIR de ordem 4 vai de ~580 ms em 0,5 Hz a ~100 ms
   em 2 Hz; só dentro da faixa da fundamental do pulso (a faixa cinza) já varia
-  de ~230 a ~100 ms. Cada
-  componente da onda atrasa diferente, a onda se deforma, e o pico se desloca
-  conforme a FC e a forma do pulso de cada pessoa. A FC varia batimento a
-  batimento, então o pico do IIR também oscila dentro do mesmo registro
-  (desvio padrão mediano de 25 ms na ordem 2 e de 59 ms na ordem 4), e isso
-  entra direto no RR.
+  de ~240 a ~100 ms. Cada componente da onda atrasa diferente e a onda se
+  deforma. Entre registros, o deslocamento segue em parte a FC (a tendência
+  pela fundamental). Dentro do registro, a FC variando sozinha não explica a
+  oscilação (no pulso sintético do teste, com o RR modulado em ±6%, ela fica
+  abaixo de 1 ms): o que pesa é a forma de cada pulso e o que está em volta
+  dele. O detector às vezes pega outro ponto da onda deformada, e o
+  deslocamento deriva ao longo do registro. O desvio padrão do pico dentro do
+  registro (mediana de 25 ms na ordem 2 e de 59 ms na ordem 4) junta essa
+  deriva lenta, que pouco afeta o RR, com a variação de um batimento pro
+  outro, que entra direto nele.
+- **Os números do IIR são otimistas.** Cada filtro é avaliado só nos picos que
+  casam: o deslocamento descarta os que ficam a 250 ms ou mais do pico de
+  fase zero, e o HRV só compara os batimentos que caem perto do tempo de
+  trânsito. O IIR perde mais batimentos assim (e detecta picos a mais), e num
+  registro ruim sobra pouco para comparar. O erro de verdade do IIR é maior
+  que o da tabela; a conclusão não muda.
 
 ### Por que `PPG_ATRASO_AMOSTRAS = 100`
 
@@ -148,8 +160,9 @@ ordem 2 aplicado ida e volta) do que é da fase.
    (pior: 131,7 ms). Isso é só a parte entre registros (a média de cada um),
    e erra o instante absoluto do pico (tempo de trânsito, comparação com o
    ECG). O que estraga o HRV é outra coisa, que nenhuma constante corrige: a
-   variação de batimento a batimento dentro do registro (desvio padrão de 25 e
-   59 ms, coluna "Variação no registro"), que entra direto no RR.
+   variação dentro do registro (desvio padrão de 25 e
+   59 ms, coluna "Variação no registro"): a parte dela que muda de um
+   batimento pro outro entra direto no RR.
 4. **Pro HRV, só os intervalos importam**, e um atraso constante se cancela no
    RR. A constante serve pro instante absoluto do pico (comparar com o ECG da
    fonte falsa, tempo de trânsito do pulso), e por isso ela tem que ser a mesma
