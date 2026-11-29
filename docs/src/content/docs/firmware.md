@@ -13,10 +13,13 @@ Código que usa HAL, em `Core/Inc` e `Core/Src` (fora de `pds/`).
 | Filtro na placa (bruto → filtrado) | João | feito: `pds/cadeia/` e `bancada.c`; ver [Filtro](../modulos/filtro/) |
 | Picos na placa (filtrado → batimentos e BPM) | Celso / André | feito: `pds/cadeia/` e `bancada.c`; ver [Picos](../modulos/picos/) |
 | HRV na placa (batimentos → SDNN e RMSSD) | André | feito: `pds/cadeia/`, linhas `h,`, bate com o Python na placa; ver [HRV](../modulos/hrv/) |
+| LF/HF na placa (batimentos → LF/HF, a cada 5 s) | André | ligado na cadeia: `pds/cadeia/`, linhas `l,`, conta espalhada em 17 amostras; capturado com o sensor (24/11): `--replay` com 0 diferenças, LF/HF de 6,03 a 11,05 na respiração lenta; ver [HRV](../modulos/hrv/#na-cadeia-a-cada-5-s-espalhado) |
 | Espectral na placa (filtrado → BPM pela FFT) | Celso | feito: `pds/cadeia/`, linhas `e,`, bate com o Python na placa; ver [Espectral](../modulos/espectral/) e [FFT](../modulos/fft/) |
 | Respiração na placa (bruto → rpm, 1 por segundo) | João | feita: `pds/cadeia/` e `bancada.c`; ver [Respiração](../modulos/respiracao/) |
+| SpO2 na placa (bruto → SpO2 **estimada**) | Celso | bancada passou na placa (24/11: 33/33, erro 0); sensor real (24/11): 361 de 361 válidas, mediana 98,6 a 98,9%: `pds/cadeia/`, `bancada.c`, linhas `s,`; ver [SpO2](../modulos/spo2/) |
 | Bancada do HRV na placa (`-DBANCADA_HRV=ON`) | André | feita: `bancada_hrv.c`, passou na placa; ver [HRV](../modulos/hrv/) |
 | Bancada da qualidade na placa (`-DBANCADA_QUALIDADE=ON`) | André | feita: `bancada_qualidade.c`, passou na placa (55/55, pior caso 2 149 ciclos no Debug); ver [Qualidade](../modulos/qualidade/) |
+| Bancada do LF/HF na placa (`-DBANCADA_HRV_FREQ=ON`) | André | rodou na placa (23/11 e 24/11): 0 fora da tolerância; conta espalhada 0 diferentes em 62 contas, pior passo 136 137 ciclos em Release e 187 285 em Debug (orçamentos 160 000 e 320 000); ver [HRV](../modulos/hrv/) |
 | Fonte falsa (PhysioNet em flash) | André | feita: os vetores do PhysioNet das bancadas (`-DBANCADA_*`) |
 | Timer, filas e laço principal (#17) | André | feito e medido na placa (23/11): `app.c`, `sensor.c`, `monitor.c`, `pds/cadeia/`. Ver [Laço principal](#laço-principal) e [Cadeia](../modulos/cadeia/) |
 | Display OLED (I2C3, SSD1306) | Celso | `display.c` (chip) e `pds/oled/` (telas), chamados pelo `app.c`; ver [Display OLED](#display-oled-displayc) e [OLED](../modulos/oled/) |
@@ -28,6 +31,7 @@ Código que usa HAL, em `Core/Inc` e `Core/Src` (fora de `pds/`).
 | Sensor SCL / SDA (I2C1) | PB6 / PB7 |
 | Sensor INT (EXTI5) | PB5 |
 | Display SCL / SDA (I2C3) | PA8 / PB4 |
+| Buzzer ativo (GPIO saída, nível alto soa) | PB14 |
 | Serial TX / RX (USART1) | PA9 / PA10 (TX da placa → RX do adaptador) |
 | Cristal HSE 25 MHz | PH0 / PH1 (já soldado na Black Pill) |
 
@@ -55,8 +59,29 @@ PART_ID (0x15), reseta o sensor e configura:
 | MODE_CONFIG (0x09) | 0x03, modo SpO2 | vermelho e IR alternados |
 | SPO2_CONFIG (0x0A) | 0x2F | ADC em 4096 nA, **400 Hz** (`MAX30102_FS_HZ`), pulso de 411 µs (18 bits) |
 | FIFO_CONFIG (0x08) | 0x0F | sem média no sensor (a decimação é nossa), sem rollover, INT com 17 amostras na FIFO |
-| LED1_PA / LED2_PA (0x0C / 0x0D) | 0x24 | 7,2 mA no vermelho e no IR |
+| LED1_PA / LED2_PA (0x0C / 0x0D) | 0x24 | 7,2 mA nos dois LEDs (LED1 é o IR e LED2 o vermelho no nosso módulo, abaixo) |
 | INT_ENABLE1 (0x02) | 0x80 | só o A_FULL (FIFO quase cheia) |
+
+**LEDs trocados no nosso módulo.** No módulo verde "MAX30100/30102" que usamos, o LED1 (o
+"vermelho" do datasheet) é o infravermelho, e o LED2 é o vermelho. Conferido na placa em
+24/11/2026: com o LED1 apagado (LED1_PA = 0), a luz vermelha continua acesa. Por isso a leitura
+desfaz a troca (`MAX30102_LEDS_TROCADOS` em `max30102.c`, 1 por padrão; para um módulo certo,
+mude para 0), e o resto do firmware recebe `ir` e `vermelho` de verdade, como o `ppg.h` pede.
+
+Como se notou: com a ordem antiga, a razão das razões da SpO2 nas capturas de 22 e 23/11 dava
+R de 1,9 a 2,7 (SpO2 em torno de 50%, impossível em repouso); com os canais trocados, R de
+0,37 a 0,54 (SpO2 de 97 a 100%). Passando essas capturas pela cadeia do Python com os canais
+trocados, o BPM fica igual, o BPM confiável sai igual ou mais vezes em todas (ex.: 48 → 73 de 120
+linhas `t,` numa captura) e o HRV válido fica praticamente igual ou sobe (40 → 39 na pior).
+
+O teste de 05/10 do relatório 1 (desligar um LED de cada vez) mostrou só que o LED1 cai na
+primeira coluna do FIFO, como o datasheet diz; ele não olhava a cor do LED. Por isso a troca
+só apareceu com a SpO2.
+
+**Capturas de antes de 24/11 têm `ir` e `vermelho` trocados** (as colunas das linhas `b,` e
+das cruas). O `--replay` continua valendo (ele passa o bruto da própria captura pela cadeia),
+mas qualquer análise que dependa de qual canal é qual (a SpO2, por exemplo) precisa trocar as
+colunas antes.
 
 Antes do init, o `destrava_i2c1()` (em `main.c`) solta o barramento. Se a placa
 resetar no meio de uma leitura (F5, botão de reset, mau contato), o sensor fica
@@ -97,12 +122,14 @@ INT ficar baixo, não vem outra borda de descida, e sem isso a leitura travaria.
 460800 8N1, texto, uma linha por amostra. O texto das linhas sai de
 `pds/cadeia/linhas.c` (sem HAL: o replay no PC escreve o mesmo). Dois modos:
 
-- **Padrão:** o bruto (`b,`), os resultados (`p,` `h,` `e,` `r,` `t,`) e as
+- **Padrão:** o bruto (`b,`), os resultados (`p,` `h,` `e,` `r,` `s,` `t,` `l,`) e as
   linhas `#`. É o que a aplicação usa; o `captura --qualidade` julga a qualidade no
   PC a partir do `b,`.
 - **`-DSERIAL_COMPLETA=ON`:** acrescenta as cruas a 400 Hz (`n,ir,vermelho`) e o
   filtrado (`f,`), pra captura e conferência contra o Python (`--confere` dos
   módulos e `analise.cadeia --replay`).
+- **`-DSERIAL_TELA=ON`:** independente das outras duas: acrescenta as linhas `d,` com as páginas do
+  display (ver [Espelho do display](#espelho-do-display--dserial_telaon)).
 
 ```text
 # sensor-ppg: laco principal, serial completa
@@ -113,7 +140,9 @@ INT ficar baixo, não vem outra borda de descida, e sem isso a leitura travaria.
 # espectral: e,n,bpm_valido,bpm
 # hrv: h,n_pico,valido,sdnn,rmssd,rr_usado
 # respiracao 1 Hz: r,n,rpm,valido
+# spo2 (ESTIMADA, reta 110 - 25 R, sem calibracao): s,n,valido,spo2,r
 # tela 1 Hz: t,n,mostra,bpm x100
+# lf/hf a cada 5 s: l,n,valido,lf_hf
 # laco 1 Hz (TIM2): amostras, fila_max, fila_cheia, perdidas
 0,112034,98765
 1,112040,98771
@@ -127,7 +156,10 @@ r,99,0.00,0
 ...
 e,799,1,73.85
 ...
+s,799,1,96.36,0.546
 t,1199,1,6420
+...
+l,537,0,0.000
 ...
 # laco: amostras 100 fila_max 5 fila_cheia 0 perdidas 0
 ...
@@ -136,9 +168,11 @@ t,1199,1,6420
 # picos: ciclos med ... max ... (orcamento 9600)
 # espectral: ciclos med ... (orcamento 9600) max ... (orcamento 960000)
 # hrv: ciclos med ... max ... (orcamento 20000)
+# lf/hf: ciclos med ... (orcamento 9600) max ... (orcamento 320000)
 # respiracao: ciclos med ... max ... (orcamento 9600)
+# spo2: ciclos med ... max ... (orcamento 9600)
 # qualidade: ciclos med ... max ... (orcamento 3000)
-# cadeia: ciclos med ... (orcamento 51000) max ... (orcamento 960000)
+# cadeia: ciclos med ... (orcamento 70200) max ... (orcamento 960000)
 # volta: ciclos med ... max ... (orcamento 3600000)
 # leitura: maior intervalo ... ms (limite 80)
 # taxa: 100.02 amostras/s em 10 s (TIM2)
@@ -172,24 +206,39 @@ t,1199,1,6420
   filtrado), uma por segundo, a partir de 8 s de sinal (a janela da FFT): `n` (o do
   filtrado em que a janela terminou), `bpm_valido` (0/1) e `bpm` (2 casas, 0 quando
   inválido). O `n` conta o atraso do filtro, como nas linhas `f,`.
+- Linhas que começam com `l,` são o **LF/HF** do HRV (`hrv_freq.h`), uma a cada
+  5 s: `n` (a amostra em que a conta terminou, `n % 500 == 37`), `valido` (0/1, só
+  com 270 s de RR usados na janela de 300 s, ~4,5 min depois de pôr o dedo) e
+  `lf_hf` (3 casas, 0 quando inválido, no máximo 999.999 para não estourar o `long` da
+  formatação; o `r` da linha `s,` tem o mesmo teto). A janela termina no último batimento que
+  foi pro HRV. A conta é espalhada em 17 amostras (ver
+  [HRV](../modulos/hrv/#na-cadeia-a-cada-5-s-espalhado)).
 - Linhas que começam com `r,` são a **respiração** (`respiracao_processa()`):
   uma por segundo, com o `n` do bruto que fechou a estimativa, as respirações
   por minuto e `valido` (0 ou 1). Nos primeiros 60 s (a janela enchendo), sai
   `valido` 0.
 - A cada 1 s do TIM2, `# laco: ...` (ver [Laço principal](#laço-principal)).
 - A cada 10 s, `# decimacao: ...`, `# filtro: ...`, `# picos: ...`,
-  `# espectral: ...`, `# hrv: ...`, `# qualidade: ...` e
+  `# espectral: ...`, `# hrv: ...`, `# lf/hf: ...`, `# qualidade: ...`, `# spo2: ...` e
   `# respiracao: ciclos med X max Y` medem cada `_processa()`
   com o contador de ciclos do núcleo (DWT). Os orçamentos são 1% da CPU pra
   decimação (96 MHz / 400 Hz / 100 = 2400 ciclos por amostra do sensor), 2%
   pro filtro (19 200 ciclos por amostra a 100 Hz), 1% pro picos (9 600), 1%
   pra respiração (9 600, em média; o espectro roda numa amostra por segundo)
-  e 20 000 ciclos por batimento pro HRV (o da bancada do HRV). O espectral tem
+  e 20 000 ciclos por batimento pro HRV (o da bancada do HRV; inclui a guarda do
+  RR no LF/HF, `hrv_freq_guarda`, que é uma fila circular: escreve o RR e anda o
+  início, sem mover vetor nenhum; medido na placa em 24/11, no máximo 170 ciclos em
+  Release e 624 em Debug, com orçamento próprio de 2 000 na bancada do LF/HF). O LF/HF tem média de 9 600 por amostra e pior amostra de 320 000 em
+  Debug (160 000 em Release): o pior passo da conta espalhada. O espectral tem
   dois orçamentos: **média** de 9 600 ciclos por amostra (1%) e **pior caso** de
   960 000 (a amostra em que sai a FFT, uma por segundo, tem que caber num período de
   amostra: 96 MHz / 100 Hz); `# espectral: ...` mostra os dois. Depois vêm a
   cadeia inteira por amostra, a volta do laço e o maior intervalo entre duas
   leituras da FIFO (ver [Laço principal](#laço-principal)).
+- Uma linha `s,` por segundo (a partir de 8 s de sinal), com a **SpO2 estimada** (`spo2_processa()` sobre o
+  **bruto**, não o filtrado): `n` (o do bruto em que a janela terminou), `valido` (0/1), `spo2` em % com 2 casas
+  (0 quando inválida) e o `r` (a razão das razões) com 3 casas. Sem calibração com oxímetro, é uma estimativa:
+  serve para a tendência e a ordem de grandeza. Só confie com o sinal bom.
 - Linhas que começam com `#` são comentário. Se o display não responder no
   boot, sai `# aviso: display nao respondeu na I2C3: segue sem ele` e a placa segue sem ele.
   Se o sensor não responder no
@@ -201,6 +250,42 @@ No padrão são ~30 bytes × 100 Hz ≈ 3 kB/s mais os resultados. Na completa, 
 máximo uns 25 bytes × 400 Hz + 2 × 30 bytes × 100 Hz ≈ 16 kB/s, cerca de 35% dos
 ~46 kB/s da serial a 460800. O envio usa DMA com buffer duplo: o laço preenche um buffer de 3 KiB
 (cabe a pior leitura: FIFO cheia, linhas `b,` e `f,` e o resumo dos ciclos) enquanto o DMA manda o outro.
+
+### Espelho do display (`-DSERIAL_TELA=ON`)
+
+Opção de compilação, **desligada por padrão** (sem ela o firmware sai igual ao de antes). Com ela, cada
+página que o `display.c` manda com sucesso ao OLED sai também pela serial, numa linha `d,` (o PC remonta a
+tela e desenha no terminal; ver a issue #141):
+
+```text
+d,<página>,<256 caracteres hexadecimais minúsculos>
+```
+
+- `<página>` vai de 0 a 7. Os 256 caracteres são os 128 bytes da página, da coluna 0 à 127, na ordem da
+  memória do SSD1306: cada byte é uma coluna e o bit 0 é a linha de cima da página. A linha tem 261 bytes
+  com o `\n`. O texto sai de `oled_linha_tela()` (`pds/oled/`, sem HAL, testada no PC).
+- Só sai a página que mudou (a que foi pro chip), do mesmo jeito que o I2C. A cada ~10 s
+  (`DISPLAY_ESPELHO_MS`) o `display.c` marca as 8 páginas como não enviadas (`oled_invalida()`), e elas vão de
+  novo ao chip e à serial, uma por volta do laço (~24 ms de I2C no total, 8 linhas), pra quem liga o PC no
+  meio fechar uma tela inteira.
+- A linha entra no buffer pelo `serial_escreve()` e nunca espera: se não couber, a linha é descartada, a
+  página fica certa no OLED e volta no próximo reenvio.
+- **Custo na serial:** 261 B = 5,7 ms de fio a 460800. O reenvio é pouco (8 × 261 B a cada 10 s, ~0,2 kB/s).
+  O que pesa é a onda: o teto é 6 páginas por quadro a 20 quadros por segundo, ~31 kB/s (68% dos ~46 kB/s); a
+  média medida da onda é ~3,9 páginas por quadro, ~20 kB/s. Isso vem além das linhas de sempre. Por isso o buffer da serial é de **4 KiB** nesse modo (3 KiB sem a opção): no
+  tempo que o DMA leva pra mandar um buffer cheio (~67 ms) juntam-se até ~2,3 KB de linhas `d,`, e uma leitura
+  pesada (até ~1,8 KB) pode cair em cima. RAM a mais: +2 KiB, só com a opção. Esse número é conta, não
+  medida: o quanto a tela atrapalha a captura (linhas `b,` perdidas) fica para a validação na placa (#144).
+- **As amostras têm prioridade:** a linha `d,` só entra no buffer se sobrarem ~1,9 KB livres depois dela (o
+  pior bloco de amostras, `serial_cabe()`); senão cai só a `d,` e a página volta no reenvio de 10 s. Cada
+  linha `d,` descartada é contada e sai a cada segundo, junto do `# laco`, como `# tela: d_descartadas N`
+  (só com a opção). No boot, `envia_tudo()` despacha o buffer ao fim (as 3 telas de início escrevem ~3,7 KB).
+- **Sem display ativo** (o `display_init` falhou, ou a I2C falhou 3 vezes seguidas e o display se desligou)
+  não saem `d,` nem reenvio: o PC fica com a última tela.
+- O Python lê a `d,` (PR #146, #142) e mostra a tela no terminal com
+  `uv run python -m analise.captura <porta> --tela` (ver
+  [Espelho no terminal](../modulos/oled/#espelho-no-terminal---tela)). Sem `--tela`, as `d,` são lidas e
+  descartadas, sem contar como linhas inválidas. `--tela` não anda junto com `--qualidade`.
 
 ### Por que 460800
 
@@ -251,7 +336,9 @@ do módulo). O módulo tem os pull-ups na plaquinha e funciona a 3,3 V, no mesmo
 - **Resultados:** o `app.c` passa a ficha da cadeia (`cadeia_resultados()`) e a onda filtrada
   (`display_amostra()`, uma amostra por saída da cadeia, 100 Hz). O BPM segue a regra do BPM confiável:
   aparece só quando `bpm_picos.valido`, que a cadeia liga com `qualidade_bpm_confiavel()` (a mesma decisão
-  da linha `t,`), senão `--`. O SpO2 ainda não existe e sai sempre `--`.
+  da linha `t,`), senão `--`. A SpO2 (**estimada**) aparece quando `spo2.valido` (a última saída do
+  `spo2_processa()`, a mesma da linha `s,`), senão `--`; com a qualidade julgando sem dedo ou `!usavel`, a tela
+  inteira vira SEM DEDO ou SINAL RUIM.
 
 ### Bancada do display (demonstração)
 
@@ -276,6 +363,184 @@ bloqueado numa chamada do display, pra conferir a folga do sensor:
 Os limites são 37,5 ms (folga do sensor depois do INT) e 80 ms (FIFO inteira); a fila não passou de 5 de 16.
 Com o dedo, a serial disse "BPM confiável" em 82 das 90 linhas `t,` (79 a 95 bpm) e o OLED mostrou o
 número (86 BPM na foto da conferência), com a onda de pico pra cima: a inversão de sinal está certa.
+
+## Integração final com o sensor real (24/11)
+
+Issues #30, #144 (parte de #141). Com o MAX30102 de verdade, a cadeia inteira (decimação, filtro, qualidade,
+picos, espectral, HRV, LF/HF, SpO2, respiração) rodando junto com o display, gravei **400 s com o dedo no
+sensor**: todas as linhas da serial com horário, inclusive cada página enviada ao OLED (`d,`). Firmware Release
+da `main` (6b54cdd + #145) com `-DSERIAL_TELA=ON`, 460800 baud. O objetivo era ver se o display mostra o que a
+cadeia calcula e se o espelho não atrapalha a leitura. O horário de cada linha é o de **recebimento no PC**
+(com o atraso do USB), não o da placa.
+
+### A cadeia roda inteira, sem perder nada
+
+| | Medido |
+|---|---|
+| Linhas da serial | 78 534, **0 estragadas** |
+| Amostras `b,` | 39 941, **0 saltos** no contador |
+| Amostras perdidas (`# laco`, 400 avisos de 1 s) | **0** |
+| Linhas `d,` do display | 34 284 válidas, 0 estragadas |
+| Linhas `d,` descartadas pelo buffer (`# tela`) | **10** em 400 s (pelo projeto do `display.c`, a página volta no reenvio de 10 s; isso não foi verificado nesta captura) |
+| Taxa de amostragem | 99,85 amostras/s |
+| Fila (`fila_max`) | no máximo 5 de 16 |
+| Volta do laço mais longa | 1,90 M ciclos, ~19 ms (orçamento 3,6 M, 36 ms) |
+| Maior intervalo entre leituras do sensor | 45 ms (limite 80) |
+
+**0 amostras perdidas na sessão com o espelho ligado** (a salvaguarda do 460800, #136, [Por que 460800](#por-que-460800)).
+Não há captura de referência sem o espelho para comparar, então isso não mede quanto ele pesa, só que não
+perdeu nada nesta sessão.
+
+### Os números na tela batem com os da serial
+
+A conferência (`analise.oled_confere`) remonta os quadros de 128 × 64 das linhas `d,`, amostra a cada 0,25 s,
+desenha de novo o texto de cada campo pelo `oled.py` a partir das linhas de resultado da placa e compara
+**pixel a pixel** com o quadro. Um campo bate se algum dos valores que a placa mandou por perto no tempo
+desenha exatamente os pixels que estavam na tela.
+
+**Janela de "por perto"**: as últimas linhas do tipo, não mais velhas que o limite, e até 0,4 s *depois* do
+quadro, porque a linha pode ter sido calculada antes do quadro e chegado ao PC depois. Valores usados: `t,` e
+`p,` do BPM grande e `s,` e `r,`: 1,1 s (a cadência é 1 linha por segundo, mais 0,1 s de folga: **só esse
+número tem derivação física**); no resumo, que mostra o último valor, só pela quantidade: as 3 últimas `p,`, as
+2 últimas `e,`, as 3 últimas `h,` e as 2 últimas `l,`.
+
+**Esses valores foram escolhidos olhando este log** (os menores com que ele dá o resultado cheio), não vêm de
+uma regra. Medi mudando um por vez, com o código commitado (o resto fica como acima):
+
+| Mudança | Efeito no log de 24/11 |
+|---|---|
+| 2 `p,` em vez de 3 | BPM PICOS 336/337 (99,7%); com 1 `p,`: 147/337 (44%) |
+| 2 `h,` em vez de 3 | SDNN 309/337 (92%), RMSSD 321/337 (95%); com 1: 267 e 302 |
+| 1 `e,` em vez de 2 | BPM FFT 196/337 (58%) |
+| 1 `l,` em vez de 2 | LF/HF 335/337 |
+| `s,` e `r,` com 1,0 s em vez de 1,1 | SPO2~ 336/337 e SPO2 grande 356/358, RESP grande 357/358 |
+| 0 a 0,3 s para a frente em vez de 0,4 | BPM grande 899 a 900/905 (com 0,4 a 0,7 s: 901/905) |
+| 1,0 s para a frente | BPM FFT 331/337 (98%), SDNN e RMSSD 335/337 (99,4%) |
+
+A conferência continua capaz de falhar: se a tela for comparada com os resultados de 15 s antes (abaixo), os
+campos de BPM e SDNN caem para 12% a 38%.
+
+| Campo conferido | Linha da placa | Bate |
+|---|---|---|
+| BPM grande (principal e SINAL RUIM, onde é `--`) | `t,` (e `p,` do último batimento) | 901/905 (99,6%) |
+| BPM PICOS (resumo) | `p,` | 337/337 |
+| BPM FFT (resumo) | `e,` | 337/337 |
+| SDNN (resumo) | `h,` | 337/337 |
+| RMSSD (resumo) | `h,` | 337/337 |
+| LF/HF (resumo, `x.y` ou `--`) | `l,` | 337/337 |
+| SPO2~ (resumo) | `s,` | 337/337 |
+| RESP (resumo) | `r,` | 337/337 |
+| SPO2 grande (alvo) | `s,` | 358/358 |
+| RESP grande (alvo) | `r,` | 358/358 |
+
+**O que a conferência não olha:** QUALIDADE (resumo), as 5 barras de qualidade, o coração, o "2/3" do
+resumo, o BPM e o SINAL do alvo, e a onda.
+
+Os 4 desencontros que sobram são do BPM grande: quadros lidos no meio da atualização (algumas páginas já
+novas e outras ainda velhas). Os 13 que a primeira versão da conferência contava a mais eram 9 empates de
+arredondamento no BPM PICOS (a linha traz `105.50` e a tela mostra 105, porque o valor real era menor que
+105,5) e 4 amostras em que a tela mostrava `--` porque o último `p,` tinha BPM inválido; agora os dois casos
+são tratados e os números acima já incluem isso.
+
+**Poder de discriminação.** Um campo que bate 100% só diz muito se um valor errado não bateria também. Para
+medir isso, comparei a tela com os resultados de 15 s antes:
+
+| Campo | Bate com 15 s de atraso | Com 30 s |
+|---|---|---|
+| BPM grande, BPM PICOS, BPM FFT | 12% a 13% | 5% a 10% |
+| SDNN, RMSSD | 26% e 38% | 18% |
+| SPO2~ e SPO2 grande | 57% e 59% | 41% a 51% |
+| RESP e RESP grande | 55% e 51% | 23% a 30% |
+| LF/HF | 93% | 88% |
+
+SpO2 e respiração variam pouco nessa sessão (SpO2 de 93 a 100%, mas 96 a 100% em 90% do tempo; respiração
+5 a 7 rpm ou `--`), e o LF/HF é `--`
+em 315 dos 337 quadros do resumo (só 22 quadros, de 2 trechos, mostraram valor). Por isso os 100% desses
+campos dizem **menos** que os do BPM e do SDNN, onde um valor velho quase nunca bate.
+
+### O rodízio segue o previsto
+
+O código confere as **durações** (mediana de cada tela perto de 8, 4 e 4 s, com tolerância de 0,5 s) e a
+**ordem** (principal, resumo, alvo, principal; o resumo pode ir direto para a principal; SINAL RUIM e SEM DEDO
+interrompem a conta): saem com código 1 se não baterem.
+
+Dos trechos completos (todos menos o primeiro e o último, que podem estar cortados), 22 são da principal, 24 do
+resumo e 24 do alvo. Só 20, 19 e 20 estão a 0,5 s do nominal. Os outros 11 (de 0,75 a 3,25 s) foram
+**encurtados pelo SINAL RUIM**, que ganha do rodízio (dedo mexendo) e aparece colado a todos eles (isso foi
+conferido à parte, num script avulso: o `oled_confere` imprime só quantos trechos estão no nominal). Medianas:
+8,0 / 4,0 / 4,0 s.
+
+| Tela | Tempo na sessão |
+|---|---|
+| Principal | 174 s |
+| Resumo | 84 s |
+| Alvo | 90 s |
+| Sinal ruim | 52 s (6 trechos) |
+
+### Números da sessão
+
+Extremos de verdade, tirados das linhas da serial:
+
+| | Mínimo a máximo | Faixa de 5% a 95% |
+|---|---|---|
+| BPM (`t,` com `mostra = 1`) | 77 a 116 | 85 a 113 |
+| SpO2 estimada | 93 a 100% | 96 a 100% |
+| SDNN | 29 a 80 ms | 32 a 77 ms |
+
+- **Respiração:** válida em 242 dos 400 s, a partir de 28 s. Dos 158 s sem valor, só 28 são do aquecimento
+  (antes do primeiro valor); os outros 130 são depois dele, quando a estimativa perdeu a validade (a tela
+  mostra `--`, certo).
+- **LF/HF:** válido de 320 a 355 s (8 linhas, de 5,97 a 6,56) e volta a `--` até o fim; só 22 quadros do
+  resumo mostraram valor.
+- **O pulso sobe a cada batimento:** o que sustenta isso é a morfologia visível na tela: subida rápida e
+  queda lenta, e o coração acende no topo da onda (conferido no instante do batimento, em 13 batimentos do
+  log). Como indício a mais, medi **à parte, fora do script**, a correlação da onda desenhada com o IR
+  filtrado invertido: 0,97 (mediana de 256 quadros da principal) no atraso que a maximiza, de ~1 s; sem
+  inverter, −0,97. Essa correlação é só **indicativa**: foi calculada com o atraso ajustado para
+  maximizá-la, e o pulso tem período de ~0,6 s, então em outros atrasos o sinal oscila (de +0,85 a −0,5).
+
+### As telas reais
+
+Quadros do espelho, pintados como o painel bicolor (amarelo nas 16 linhas de cima, azul nas outras 48), em
+sequência no rodízio. O quadro de cada imagem é escolhido sempre do mesmo jeito: o primeiro, depois de 120 s,
+em que todos os campos da tela batem, têm um único valor possível e valem número (no resumo, o LF/HF não
+conta: ele fica `--` quase sempre).
+
+![Tela principal: BPM 113 com o coração aceso, as barras de qualidade e a onda do pulso](../../assets/oled_principal.png)
+
+![Tela de resumo: BPM PICOS 98, FFT 98, SDNN 34 ms, RMSSD 16 ms, LF/HF sem valor, qualidade 100%, SpO2 95 e respiração 6](../../assets/oled_resumo.png)
+
+![Tela alvo: SpO2 97% e respiração 6/min grandes, BPM 105, sinal 100% e a onda](../../assets/oled_alvo.png)
+
+### Limitações
+
+- Sem ECG nem cinta respiratória, a validação com o sensor real continua fisiológica e qualitativa: confere
+  que o display mostra o que a cadeia calcula, não que o número está certo contra uma referência.
+- O dedo foi apoiado à mão, sem suporte; os 52 s de SINAL RUIM são em parte isso.
+- Uma sessão de 400 s, uma pessoa.
+- Um corte dentro do último campo numérico de uma linha (`...,72.0` cortado em `...,7`) é indetectável: é
+  inerente ao formato (só se pega o que perde campos). O horário do log não ser crescente também não é
+  verificado (o `grava_log` só escreve horários crescentes). O `grava_log` descarta a primeira linha lida,
+  que pode vir cortada no começo.
+- A conferência cobre só os campos listados acima, e os de SpO2, respiração e LF/HF discriminam pouco.
+
+### Como reproduzir
+
+Com o firmware de `-DSERIAL_TELA=ON` na placa (os dois comandos só leem a serial e o log):
+
+```bash
+cd analise
+uv run python -m analise.grava_log /dev/ttyUSB0 --espera 10 --segundos 400 -o dados/sessao.log
+uv run python -m analise.oled_confere dados/sessao.log --png dados/oled_telas
+```
+
+O primeiro grava todas as linhas com o horário de recebimento. O segundo imprime integridade, rodízio e os
+campos, salva os PNGs e **sai com código 1** se: algum campo bater menos de 95% (`--minimo`); faltar algum
+campo da lista; o rodízio não bater; houver linha estragada, salto nas `b,` ou amostra perdida; faltarem os
+avisos de 1 s (`# laco` e `# tela`) em boa parte da sessão; ou as `d,` descartadas passarem de 0,5% das válidas
+(`--max-descartadas`). `--desencontros` mostra os primeiros
+desencontros de cada campo. `dados/` fica fora do git; os 3 PNGs acima são os que esse comando gera do log de
+24/11 (um teste confere, quando o log existe).
 
 ## Rodar na placa e ver a leitura
 
@@ -313,16 +578,16 @@ configurações. Nas linhas `b,` (bruto), sem dedo IR e vermelho ficam na casa
 de 1 000; com o dedo, passam de 100 000 e oscilam ~1% com o pulso.
 
 **O que a serial manda.** No firmware padrão (o da release), só o bruto a 100 Hz
-(`b,`), os resultados (`p,`, `h,`, `e,`, `r,`, `t,`) e as linhas `#`. O sinal cru
+(`b,`), os resultados (`p,`, `h,`, `e,`, `r,`, `s,`, `t,`, `l,`) e as linhas `#`. O sinal cru
 a 400 Hz (`n,ir,vermelho`) e o filtrado (`f,`) só saem com
 `-DSERIAL_COMPLETA=ON`, e são eles que os `--confere` da decimação, do filtro,
 do picos e do HRV precisam.
 
 Pra gravar em CSV e plotar, dentro de `analise/` (o CSV vai pra
 `analise/dados/`, que não entra no git). No fim, a captura mostra a taxa medida
-e quantas linhas se perderam (pelos saltos no `n` das cruas ou, sem elas, das `b,`). As linhas `b,`, `f,`, `p,`, `h,`, `e,` e `r,` vão pra
+e quantas linhas se perderam (pelos saltos no `n` das cruas ou, sem elas, das `b,`). As linhas `b,`, `f,`, `p,`, `h,`, `e,`, `r,`, `s,` e `l,` vão pra
 `<nome>_bruto.csv`, `<nome>_filtrado.csv`, `<nome>_picos.csv`, `<nome>_hrv.csv`,
-`<nome>_espectral.csv` e `<nome>_respiracao.csv`, e cada
+`<nome>_espectral.csv`, `<nome>_respiracao.csv`, `<nome>_spo2.csv` e `<nome>_lfhf.csv`, e cada
 `--confere` compara o módulo da placa com o do Python no mesmo sinal:
 
 ```bash
@@ -443,6 +708,20 @@ firmware não linka: ligue só as que for usar.
 # bancada respiracao: 299 estimativas (esperado 299), 0 diferentes, erro max 0 milesimos de rpm
 # bancada respiracao: ciclos por amostra med ... max ... (orcamento 9600): OK
 ```
+### Bancada do spo2 (fonte falsa)
+
+Com `-DBANCADA_SPO2=ON`: os 40 s do bruto do vetor `sem_dedo` (`testes/spo2/vetores/sem_dedo.h`, ~32 KB na flash,
+com janelas válidas, inválidas e de transição) passam pelo spo2 e são conferidos com o Python (`valido` exato; `spo2`
+e `r` com tolerância de 0,001). Confere também o orçamento de ciclos. Pode ser ligada junto com as outras.
+
+```text
+# bancada spo2: 33 saidas (esperado 33), 0 fora da tolerancia, erro max ... milesimos
+# bancada spo2: ciclos por amostra med ... max ... (orcamento 9600): OK
+```
+
+**Medido na placa (24/11/2026):** 33 de 33 saídas, 0 fora da tolerância, erro 0; ciclos por amostra med 131 e
+max 1 532 em Release, 420 e 3 822 em Debug (orçamento 9 600). O emulador do PC dá 197 e 1 701 (sem a espera da
+flash). Com o sensor real (24/11): 361 de 361 saídas válidas, mediana 98,6 a 98,9%. Ver [SpO2](../modulos/spo2/).
 
 ### O BPM que a tela mostraria (linha `t,`)
 
@@ -502,6 +781,11 @@ Se o clock mudar, **o baud rate da USART1 e o TIM2 mudam junto**: recalcular.
 | DMA | USART1_TX, DMA2 Stream 7, Memory To Peripheral, Normal, incremento só na memória, Byte/Byte | o DMA envia o buffer e a CPU segue lendo o sensor e rodando o PDS |
 | NVIC | USART1 global interrupt | avisa o fim do envio por DMA |
 
+### PB14: buzzer (System Core → GPIO)
+
+GPIO_Output, push-pull, sem pull, velocidade baixa, nível inicial baixo, label `BUZZER`.
+Buzzer **ativo** (oscilador interno) ligado direto no pino: nível alto soa.
+
 ### PB5: INT do MAX30102 (System Core → GPIO)
 
 | Campo | Valor | Por quê |
@@ -548,6 +832,14 @@ saída do Python e mede os ciclos por batimento com o contador do núcleo
 (DWT). O resultado sai em duas linhas `# bancada hrv: ...`. Sem a opção, nada
 disso entra no firmware. Procedimento e orçamento em [HRV](../modulos/hrv/).
 
+Com `-DBANCADA_HRV_FREQ=ON`, o mesmo para o LF/HF: toca o vetor
+`freq_s1_sit` no `hrv_freq_processa()`, confere a conta espalhada (a da cadeia)
+a cada 10 batimentos, mede o pior `hrv_freq_guarda` e manda quatro linhas
+`# bancada lf/hf: ...`. Os orçamentos
+são por perfil (Release ou Debug, pelo `__OPTIMIZE__`). As duas opções podem ser
+ligadas juntas. O `hrv_freq_t` da bancada (~16,4 KiB) fica `static`, fora da
+pilha, além do da cadeia.
+
 ## Laço principal
 
 O `main.c` (CubeMX) só liga o hardware, destrava a I2C1 e chama `app_init()` uma
@@ -565,8 +857,9 @@ devolve o controle, nunca espera nada. É isso que garante ler o sensor a tempo.
    2. cadeia            esvazia a fila: cadeia_processa() (pds/cadeia/)
                         → ficha ppg_resultados_t, linhas na serial, onda pro display
    3. display           display_servico(): uma página (~3 ms) com a ficha
-   4. monitor_tarefa()  (monitor.c) a cada 1 s de TIM2: # laco; a cada 10 s: ciclos
-   5. serial_envia()    despacha o buffer por DMA
+   4. buzzer            buzzer_servico(): bipe por batimento, tom sem batimento
+   5. monitor_tarefa()  (monitor.c) a cada 1 s de TIM2: # laco; a cada 10 s: ciclos
+   6. serial_envia()    despacha o buffer por DMA
 
  TIM2 (100 Hz, cristal): a interrupção só soma 1 num contador.
 ```
@@ -616,7 +909,8 @@ por segundo, ou ~200 por amostra na média).
 
 | Medida | Orçamento | Por quê |
 |---|---|---|
-| Cadeia (`# cadeia`), média por amostra de 100 Hz | 51 000 | filtro 19 200 + picos 9 600 + espectral 9 600 + respiração 9 600 + qualidade 3 000 (a decimação, 2 400 por amostra do sensor, é medida à parte no `sensor.c`) |
+| Cadeia (`# cadeia`), média por amostra de 100 Hz | 70 200 | filtro 19 200 + picos 9 600 + espectral 9 600 + respiração 9 600 + SpO2 9 600 + qualidade 3 000 + LF/HF 9 600 (a decimação, 2 400 por amostra do sensor, é medida à parte no `sensor.c`); era 51 000 antes da SpO2 e do LF/HF |
+| LF/HF (`# lf/hf`), pior amostra | 320 000 (Debug) / 160 000 (Release) | o pior passo da conta espalhada (8 das 109 frequências), nas amostras de `n % 500` de 21 a 37, longe da de `n` terminado em 99 |
 | Cadeia, pior amostra | 960 000 | um período (10 ms); a respiração (~0,8 milhão) e a FFT (~0,41 milhão) calculam o espectro **sempre na mesma amostra**, uma vez por segundo (a de `n` terminado em 99): estoura (ver abaixo) |
 | Volta do laço (`# volta`) | 3 600 000 (37,5 ms) | a folga do sensor depois do INT |
 | Maior intervalo entre leituras da FIFO (`# leitura`) | 80 ms | 32 amostras a 400 Hz; normal ~42,5 ms |
@@ -671,6 +965,33 @@ uma das 27 linhas `b,` que chegaram ao PC cortadas ou coladas (ex.
 placa, quando descarta, descarta a linha inteira): ruído do dedo na serial a 921600,
 que sumiu a 460800 (ver [Por que 460800](#por-que-460800)).
 
+**A pilha completa na placa** (24/11/2026, já com o LF/HF e a SpO2 na cadeia e os LEDs
+corrigidos). Duas medidas:
+
+- **Bancada, sem dedo** (`-DBANCADA_HRV_FREQ=ON -DBANCADA_CADEIA=ON`): a cadeia bateu
+  com o Python em 496 saídas, 0 fora da tolerância. Em Release, `# cadeia` med 6 663
+  e max 424 454 (orçamentos 70 200 e 960 000); o `# bancada lf/hf` da cadeia, med 113
+  e max 2 037 (só o `comeca`: o vetor de 90 s não cobre). Em Debug, med 20 745 e max
+  1 252 992 (o max acima de 960 000 só é registrado, como antes). Fila_max 5 e
+  perdidas 0 nos dois. A bancada do LF/HF da mesma gravação está em
+  [HRV](../modulos/hrv/#3-placa-com-a-fonte-falsa-1).
+- **Sensor real** (firmware padrão Release, dedo pressionado com a mão, 370 s desde o
+  reset, repouso e depois respiração lenta):
+
+| Medida | Placa | Orçamento |
+|---|---|---|
+| `# lf/hf` média / pior amostra | 2 437 / 125 579 | 9 600 / 160 000 |
+| `# cadeia` média / pior amostra | 11 141 / 425 314 | 70 200 / 960 000 |
+| `# volta` pior volta | 1 840 415 (19 ms) | 3 600 000 (37,5 ms) |
+| `# leitura` maior intervalo | 46 ms | 80 ms |
+| `# laco` fila_max / perdidas | 5 / 0 | 16 / 0 |
+| `# taxa` | 99,83 amostras/s em 370 s | 100 |
+
+O `--replay` dessa captura deu 0 linhas diferentes em todas as saídas (picos, hrv,
+espectral, respiração, SpO2, tela e lfhf). O BPM mediano do picos foi ~94, e a tela
+mostrou o BPM em 168 de 179 e em 178 de 188 segundos. O LF/HF medido está em
+[HRV](../modulos/hrv/#lfhf-na-frequência).
+
 **O que não foi medido na placa** (ressalvas da v0.4.0):
 
 - O `rr_usado` do HRV no firmware da release: o `hrv --confere` precisa do filtrado,
@@ -678,7 +999,8 @@ que sumiu a 460800 (ver [Por que 460800](#por-que-460800)).
 - A linha final da bancada da cadeia nessa medida não foi guardada (só "478 saídas, 0
   fora da tolerância"). Com o critério de então, ela teria saído `FALHOU` pelo max; o critério
   mudou depois (na pré-release da v0.4.0: o max acima de 960 000 só é registrado) e o
-  novo só foi compilado, não rodado na placa.
+  novo rodou na placa em 24/11/2026 com a pilha completa (496 saídas, 0 fora; no Debug o max de
+  1 252 992 só foi registrado, ver "A pilha completa na placa").
 - Uma linha que a placa não consegue pôr no buffer da serial (cheio) é descartada sem
   contagem; no PC isso aparece como linha perdida, igual a uma perda no adaptador.
 - O `--replay` só confere numa direção: cada linha refeita no PC tem que existir na
@@ -690,7 +1012,9 @@ que sumiu a 460800 (ver [Por que 460800](#por-que-460800)).
   Python, `analise/src/analise/cadeia.py`), o `teste_linhas`, o `teste_fila` e o
   `teste_replay`.
 - **Placa, fonte falsa:** `-DBANCADA_CADEIA=ON` passa o mesmo vetor pela cadeia na
-  partida e mede os ciclos.
+  partida e mede os ciclos. Em 90 s o LF/HF nunca cobre os 270 s: a linha
+  `# bancada lf/hf` dali mede só o `hrv_freq_comeca`, não o pior passo (esse vem
+  de `-DBANCADA_HRV_FREQ=ON`).
 - **Placa, sensor:** comece a captura e aperte o reset;
   `uv run python -m analise.cadeia --replay dados/<captura>.csv` refaz no PC, a
   partir do bruto que a placa mandou, todas as linhas de resultado e confere que são
@@ -698,6 +1022,42 @@ que sumiu a 460800 (ver [Por que 460800](#por-que-460800)).
 
 Flash/RAM (Release): 52 724 / 35 288 B antes do laço novo, 54 284 / 37 032 B
 depois (135 KB de flash com a bancada da cadeia). Em Debug, 78 788 / 37 040 B.
+
+Com o display, a SpO2 e o LF/HF na cadeia (medido pelo linker em 24/11/2026, sem bancada):
+Release 63 472 B de flash e 57 264 B de RAM; Debug 94 152 e 57 272. O LF/HF
+acrescentou 16 872 B de RAM (o `hrv_freq_t` dentro do `cadeia_t`, que agora tem
+~41 KB) e ~2 KB de flash em Release (antes dele, já com a SpO2: 61 264 / 40 392 B).
+Com `-DBANCADA_CADEIA=ON`: Release 144 832 / 57 632 B, Debug 176 828 / 57 640 B. A F411
+tem 512 KB de flash e 128 KB de RAM.
+
+### Buzzer (`buzzer.c`, `buzzer_logica.c`, #152)
+
+Feedback sonoro como monitor hospitalar, no PB14 (buzzer ativo, nível alto soa, ligado direto):
+
+- **bipe curto** (`BUZZER_BIPE_MS` = 80 ms) a cada batimento detectado (`cadeia_saida_t.bateu`);
+- **tom contínuo** só com o **dedo no sensor** e batimento perdido: faz `BUZZER_PERDA_MS` = 3 s sem batimento
+  (o RR de 40 bpm é 1,5 s) ou a qualidade julgou o sinal não usável com dedo presente
+  (`valido && dedo_presente && !usavel`). Os batimentos de sinal ruim são ignorados (podem ser ruído);
+- **dedo retirado** (`valido && !dedo_presente`): tom por `BUZZER_SEM_DEDO_MS` = 3 s e depois **cala**, sem
+  repetir. Fica mudo até o dedo voltar e o primeiro batimento rearmar o monitor;
+- o tom contínuo **para** no primeiro batimento com sinal usável, que já dá o bipe;
+- **mudo** até o primeiro batimento (placa ligada sem dedo não apita) e se um dos três parâmetros for 0.
+
+Reaproveita os sinais da cadeia, sem módulo de PDS novo. Não bloqueia: o tempo vem de
+`HAL_GetTick()` e `buzzer_servico()` só escreve o pino quando o nível muda (custo desprezível, sem
+mudar o orçamento da volta). A regra (`buzzer_logica.c`, C puro, sem HAL, fora de `pds/`) é testada no PC
+(`testes/buzzer/teste_buzzer.c`). O bipe sai ~1,3 s depois do pulso de verdade (atraso do filtro mais o
+candidato pendente do picos), como as linhas `p,`. **Testado na placa (bipe por batimento, tom contínuo e silêncio sem dedo).**
+
+## Recuperação de falhas
+
+Três recuperações automáticas, para a placa voltar sozinha de um travamento durante a medida. Elas **não consertam a causa elétrica provável** (ruído, mau contato, reset no meio de uma transferência): só recuperam. Nenhuma linha nova na serial.
+
+| Recuperação | Quando age | O que faz | Limite |
+|---|---|---|---|
+| I2C3 (`destrava_i2c3`, `display.c`) | No `display_init` e a cada falha de envio ao display | `HAL_I2C_DeInit`, 9 pulsos no SCL (PA8) com o SDA (PB4) solto e um STOP, e depois o `HAL_I2C_Init`. Leva ~0,2 ms (espera por laço curto, sem `HAL_Delay`), cabe numa volta do laço (a mais longa é ~16 ms, limite 37,5 ms). | O OLED pode segurar o SDA em baixo no meio de um byte e um reset do microcontrolador não solta o chip (medido: BUSY da I2C3 preso, SDA=0, SCL=1, sem erro da HAL). Se o chip travar de outro jeito, o display se desliga depois de 3 falhas seguidas e tenta religar (`display_init` de novo) a cada 2 s, sem travar o laço (~17 ms por tentativa com o chip ausente, ~28 ms uma vez quando ele volta). Um OLED que perde a energia e volta responde com ACK sem a configuração: não é detectado, só um reset resolve. |
+| Sensor (`recupera`, `sensor.c`) | Sem amostras por 1000 ms | `max30102_init` de novo (reset e configuração completa, acende os LEDs). Se falhar, reinicia a I2C1 e tenta de novo 1 s depois, sem desistir. | A cadeia de PDS não é reiniciada: o trecho sem sinal sai como qualidade ruim. Se o SDA da I2C1 ficar preso pelo sensor, `DeInit`/`Init` não solta (a `destrava_i2c1` do `main.c` só roda no boot). |
+| Watchdog independente (IWDG, `main.c`) | Se o laço principal parar de voltar por ~2 s | Reinicia o microcontrolador. LSI ~32 kHz, prescaler /64, recarga 1000. Alimentado depois do `app_laco()`. | Ligado direto nos registradores (só em blocos `USER CODE`, sobrevive à regeneração do CubeMX), depois do `app_init`: o boot não é coberto. Parado no debugger. As bancadas (`BANCADA_*`) rodam no `app_init`, antes dele. |
 
 ## Laço simples, sem RTOS
 

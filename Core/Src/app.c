@@ -7,6 +7,7 @@
 #include "bancada_cadeia.h"
 #include "bancada_hrv.h"
 #include "bancada_qualidade.h"
+#include "buzzer.h"
 #include "cadeia/cadeia.h"
 #include "cadeia/fila.h"
 #include "cadeia/linhas.h"
@@ -17,7 +18,7 @@
 #include "serial.h"
 
 static fila_t fila;       /* sensor -> cadeia */
-static cadeia_t cadeia;   /* ~20 KB: static */
+static cadeia_t cadeia;   /* ~41 KB (16 KB do LF/HF): static */
 static TIM_HandleTypeDef *tim_regua;
 
 /* Para a placa: avisa na serial (e na tela, se houver display) e cai no Error_Handler. */
@@ -33,7 +34,7 @@ static void para(const char *msg, uint32_t tam, bool na_tela, oled_erro_t erro)
 
 static void cabecalho(void)
 {
-    char texto[512];
+    char texto[640];
     int n = snprintf(texto, sizeof texto,
                      "# sensor-ppg: laco principal, serial %s\n"
                      "# MAX30102 %u Hz: n,ir,vermelho (so na completa)\n"
@@ -43,7 +44,9 @@ static void cabecalho(void)
                      "# espectral: e,n,bpm_valido,bpm\n"
                      "# hrv: h,n_pico,valido,sdnn,rmssd,rr_usado\n"
                      "# respiracao 1 Hz: r,n,rpm,valido\n"
+                     "# spo2 (ESTIMADA, reta 110 - 25 R, sem calibracao): s,n,valido,spo2,r\n"
                      "# tela 1 Hz: t,n,mostra,bpm x100\n"
+                     "# lf/hf a cada 5 s: l,n,valido,lf_hf\n"
                      "# laco 1 Hz (TIM2): amostras, fila_max, fila_cheia, perdidas\n",
                      APP_SERIAL_COMPLETA ? "completa" : "padrao", MAX30102_FS_HZ, PPG_FS_HZ,
                      PPG_FS_HZ, (unsigned)PPG_ATRASO_AMOSTRAS);
@@ -70,6 +73,10 @@ void app_init(I2C_HandleTypeDef *sensor, I2C_HandleTypeDef *display, UART_Handle
     /* Fonte falsa no HRV, antes do sensor (roda mesmo sem o MAX30102). */
     (void)bancada_hrv();
 #endif
+#ifdef BANCADA_HRV_FREQ
+    /* Idem para o LF/HF: 613 batimentos, alguns segundos. */
+    (void)bancada_hrv_freq();
+#endif
 #ifdef BANCADA_QUALIDADE
     /* Vetor da qualidade, antes do sensor (roda mesmo sem o MAX30102). */
     (void)bancada_qualidade();
@@ -92,6 +99,7 @@ void app_init(I2C_HandleTypeDef *sensor, I2C_HandleTypeDef *display, UART_Handle
     display_tela_inicio(etapas, false);
     cabecalho();
     monitor_init(regua);
+    buzzer_init();
     /* Bancadas: fonte falsa em cada módulo, resultado (OK/FALHOU) na serial; a placa
        segue mesmo se falhar. As amostras do sensor desse intervalo podem sair como
        "# perdidas". */
@@ -109,6 +117,9 @@ void app_init(I2C_HandleTypeDef *sensor, I2C_HandleTypeDef *display, UART_Handle
 #endif
 #ifdef BANCADA_RESPIRACAO
     (void)bancada_respiracao();
+#endif
+#ifdef BANCADA_SPO2
+    (void)bancada_spo2();
 #endif
 #ifdef BANCADA_CADEIA
     (void)bancada_cadeia(&cadeia); /* a cadeia é reiniciada logo abaixo */
@@ -132,6 +143,8 @@ static void cadeia_tarefa(void)
         static cadeia_saida_t s; /* ~340 B: fora da pilha (mínima de 1 KiB) */
         cadeia_processa(&cadeia, &bruto, &s);
         monitor_conta_amostra();
+        if (s.bateu)
+            buzzer_bateu(&cadeia_resultados(&cadeia)->qualidade, HAL_GetTick());
         display_amostra(s.filtrado.ir);
         static char linhas[LINHAS_MAX];
         size_t n = linhas_cadeia(&s, &bruto, APP_SERIAL_COMPLETA, linhas, sizeof linhas);
@@ -152,6 +165,7 @@ void app_laco(void)
     sensor_tarefa();
     cadeia_tarefa();
     display_servico(cadeia_resultados(&cadeia), HAL_GetTick());
+    buzzer_servico(&cadeia_resultados(&cadeia)->qualidade, HAL_GetTick());
     monitor_tarefa(&fila, &cadeia);
     serial_envia();
     monitor_conta_volta(ciclos_agora() - t0);

@@ -3,7 +3,9 @@
 
 #include <stdio.h>
 
+#include "app.h"
 #include "bancada.h"
+#include "display.h"
 #include "bancada_hrv.h"
 #include "bancada_qualidade.h"
 #include "sensor.h"
@@ -60,7 +62,10 @@ static void relata_ciclos(cadeia_t *c, sensor_medidas_t *m)
     ciclos_relata_max(&k->espectral, "espectral", BANCADA_ORCAMENTO_ESPECTRAL,
                       BANCADA_ORCAMENTO_ESPECTRAL_MAX);
     ciclos_relata(&k->hrv, "hrv", BANCADA_ORCAMENTO_HRV);
+    ciclos_relata_max(&k->hrv_freq, "lf/hf", BANCADA_ORCAMENTO_HRV_FREQ_MED,
+                      BANCADA_ORCAMENTO_HRV_FREQ_PASSO);
     ciclos_relata(&k->respiracao, "respiracao", BANCADA_ORCAMENTO_RESPIRACAO);
+    ciclos_relata(&k->spo2, "spo2", BANCADA_ORCAMENTO_SPO2);
     ciclos_relata(&k->qualidade, "qualidade", BANCADA_ORCAMENTO_QUALIDADE);
     ciclos_relata_max(&k->total, "cadeia", MONITOR_ORCAMENTO_CADEIA, MONITOR_ORCAMENTO_CADEIA_MAX);
     ciclos_relata(&volta, "volta", MONITOR_ORCAMENTO_VOLTA);
@@ -92,6 +97,11 @@ void monitor_tarefa(fila_t *fila, cadeia_t *c)
                        "perdidas %lu\n", (unsigned long)amostras, (unsigned long)fila->max,
                        (unsigned long)fila->cheia, (unsigned long)m->perdidas);
     serial_escreve(linha, (uint32_t)tam);
+#if APP_SERIAL_TELA
+    tam = snprintf(linha, sizeof linha, "# tela: d_descartadas %lu\n",
+                   (unsigned long)display_descartadas());
+    serial_escreve(linha, (uint32_t)tam);
+#endif
     amostras = 0;
     m->perdidas = 0;
     fila_zera_medidas(fila);
