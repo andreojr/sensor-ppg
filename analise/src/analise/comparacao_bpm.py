@@ -52,6 +52,7 @@ class Metricas:
     erro_mediana: float
     erro_p95: float
     atraso_s: float
+    erro_inst: float  # mediana de |BPM - FC instantânea do ECG| no atraso do próprio método
     estabilidade: float
     validos: float
 
@@ -101,6 +102,7 @@ def metricas(bpm: np.ndarray, t: np.ndarray, t_ecg: np.ndarray, ecg: np.ndarray)
         erro_mediana=float("nan") if sem_dado else float(np.nanmedian(erro)),
         erro_p95=float("nan") if sem_dado else float(np.nanpercentile(erro, 95)),
         atraso_s=float("nan") if sem_dado else float(min(medianas, key=lambda a: medianas[a])),
+        erro_inst=float("nan") if sem_dado else float(min(medianas.values())),
         estabilidade=estabilidade(bpm),
         validos=float(np.mean(~np.isnan(bpm))),
     )
@@ -155,14 +157,15 @@ def linha(rotulo: str, cs: list[Comparacao]) -> str:
         100 * _mediana(cs, "m_picos", "validos"), 100 * _mediana(cs, "m_espectral", "validos"), 0
     )
     return (
-        f"| {rotulo} | {par('erro_mediana')} | {par('erro_p95')} | {par('atraso_s', 1)} "
-        f"| {par('estabilidade')} | {pct} |"
+        f"| {rotulo} | {par('erro_mediana')} | {par('erro_p95')} | {par('erro_inst')} "
+        f"| {par('atraso_s', 1)} | {par('estabilidade')} | {pct} |"
     )
 
 
 CABECALHO = (
-    "| {} | Erro mediano (bpm) | Erro p95 (bpm) | Atraso (s) | Estabilidade (bpm) | Válidos (%) |\n"
-    "|---|---|---|---|---|---|"
+    "| {} | Erro mediano (bpm) | Erro p95 (bpm) | Erro contra a FC instantânea (bpm) "
+    "| Atraso (s) | Estabilidade (bpm) | Válidos (%) |\n"
+    "|---|---|---|---|---|---|---|"
 )
 
 
@@ -176,12 +179,27 @@ def tabela(cs: list[Comparacao]) -> str:
             linhas.append(linha(atividade, grupo))
     linhas.append(linha("todos", cs))
     linhas.append(f"\nEstabilidade do próprio ECG (linha de base): {_n(_mediana_ecg(cs))} bpm.")
+    linhas.append(f"\nTodos os instantes juntos (não a mediana dos registros): {juntos(cs)}")
     linhas.append("\nOnde o picos fica sem BPM parte do tempo, o erro nos instantes em que os dois")
     linhas.append("têm BPM (mediana e p95, picos / FFT):")
     for c in cs:
         if c.m_picos.validos < 1.0:
             linhas.append(f"  {c.registro}: {erro_comum(c)}")
     return "\n".join(linhas)
+
+
+def juntos(cs: list[Comparacao]) -> str:
+    """p95 do erro e fração de válidos com os instantes de todos os registros juntos."""
+    partes = []
+    for rotulo, campo in (("picos", "picos"), ("FFT", "espectral")):
+        bpm = np.concatenate([getattr(c, campo) for c in cs])
+        ecg = np.concatenate([c.ecg for c in cs])
+        erro = np.abs(bpm - ecg)
+        partes.append(
+            f"{rotulo} p95 {_n(float(np.nanpercentile(erro, 95)))} bpm, "
+            f"{_n(100 * float(np.mean(~np.isnan(bpm))), 1)}% válidos"
+        )
+    return "; ".join(partes)
 
 
 def erro_comum(c: Comparacao) -> str:

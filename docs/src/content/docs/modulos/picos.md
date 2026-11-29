@@ -211,17 +211,25 @@ registro) e `--figura` (a figura abaixo).
 Mediana dos registros de cada atividade (5 por atividade), coluna a coluna, **picos / FFT**.
 A coluna de válidos também é mediana: ela esconde o `s2_walk` (abaixo).
 
-| Atividade | Erro mediano (bpm) | Erro p95 (bpm) | Atraso (s) | Estabilidade (bpm) | Válidos (%) |
-|---|---|---|---|---|---|
-| Sentado | 0,30 / 0,73 | 1,08 / 2,59 | 3,5 / 4,0 | 0,57 / 0,84 | 100 / 100 |
-| Andando | 0,86 / 1,02 | 2,20 / 3,22 | 3,5 / 4,0 | 0,84 / 0,81 | 94 / 100 |
-| Correndo | 0,72 / 0,82 | 2,60 / 2,69 | 4,0 / 4,0 | 0,75 / 0,77 | 100 / 100 |
-| **Todos (15)** | **0,71 / 0,84** | **2,13 / 2,91** | **3,5 / 4,0** | **0,70 / 0,81** | **100 / 100** |
+| Atividade | Erro mediano, janela de 8 s (bpm) | Erro p95 (bpm) | Erro contra a FC instantânea (bpm) | Atraso (s) | Estabilidade (bpm) | Válidos (%) |
+|---|---|---|---|---|---|---|
+| Sentado | 0,30 / 0,73 | 1,08 / 2,59 | 0,54 / 0,32 | 3,5 / 4,0 | 0,57 / 0,84 | 100 / 100 |
+| Andando | 0,86 / 1,02 | 2,20 / 3,22 | 0,77 / 0,36 | 3,5 / 4,0 | 0,84 / 0,81 | 94 / 100 |
+| Correndo | 0,72 / 0,82 | 2,60 / 2,69 | 0,65 / 0,36 | 4,0 / 4,0 | 0,75 / 0,77 | 100 / 100 |
+| **Todos (15)** | **0,71 / 0,84** | **2,13 / 2,91** | **0,64 / 0,36** | **3,5 / 4,0** | **0,70 / 0,81** | **100 / 100** |
 
-- **Erro:** \|BPM − BPM do ECG na janela\|. Sentado, o picos erra menos da metade do que
-  a FFT (0,30 contra 0,73 bpm, na mediana; no `s2_sit` é o contrário, 1,70 contra 0,84):
-  ele mede intervalos de verdade, e a FFT é uma estimativa por interpolação sobre bins de
-  7,5 bpm. Em movimento os dois ficam em ~1 bpm.
+Com todos os instantes dos 15 registros juntos (e não a mediana dos registros), o p95
+do erro é 4,42 bpm no picos e 3,56 na FFT (a cauda do picos vem do `s2_run`), e o picos
+tem BPM em 91% dos instantes, a FFT em 99,6% (o mesmo 99,6% da tabela da janela, acima).
+
+- **Erro, e a referência importa:** a ordem dos dois depende de contra o que se mede.
+  Contra `60 / média dos RR` na janela de 8 s, o picos erra menos (0,30 contra 0,73 bpm
+  sentado; no `s2_sit` é o contrário). Contra a frequência cardíaca instantânea do ECG,
+  no atraso de cada método, a FFT erra menos em todas as atividades (0,36 contra 0,64
+  bpm no geral). A média dos RR é o mesmo tipo de conta do picos; a FFT mede a
+  frequência dominante da janela, pesada pela Hann no meio dela. Quando a FC varia
+  dentro da janela (arritmia sinusal), cada um se parece mais com a referência do seu
+  tipo. Em qualquer das duas, os dois ficam abaixo de ~1 bpm na mediana.
 - **Atraso:** quantos segundos antes do fim da janela o BPM mais combina com a
   frequência cardíaca instantânea do ECG (passo de 0,5 s). O da FFT é metade da janela
   (4 s). O do picos é parecido (~3,5 s): ele é a média dos 8 últimos RR. **Não é o atraso
@@ -236,7 +244,7 @@ A coluna de válidos também é mediana: ela esconde o `s2_walk` (abaixo).
   Os primeiros instantes também entram: o picos precisa de 8 batimentos, 6 deles com RR bom.
 
 **O que a média esconde:** em `s2_walk` a FFT dá BPM válido o tempo quase todo e erra
-feio quando o artefato de movimento passa o pulso (45 a 85 bpm contra ~135 do ECG, p95
+feio quando o artefato de movimento passa o pulso (44 a 86 bpm contra ~135 do ECG, p95
 de 49,7 bpm). O picos recusa o ritmo (`valido = false`) em boa parte do registro (fica
 com BPM só 23% do tempo) e escapa desses erros grandes. Mas o que ele entrega ali é pior
 que a FFT nos mesmos instantes: nos 12 em que os dois têm BPM, o picos erra 2,66 bpm na
@@ -250,11 +258,12 @@ ele continua melhor que a FFT nos instantes em comum (o script imprime essa cont
 **O que esta comparação não inclui:** é módulo contra módulo, sem a `qualidade`. O que a
 tela mostra passa ainda pela decisão do BPM confiável, que esconde mais instantes em
 movimento. O "erro" usa a janela de 8 s da FFT como referência para os dois; o picos é
-a média dos últimos 8 RR (3,5 a 6 s), então parte do erro dele é esse descasamento de
+a média dos últimos 8 RR (3,5 a 7 s), então parte do erro dele é esse descasamento de
 janela.
 
 **Conclusão:** o `bpm_picos` fica como o BPM do produto (a tela só o mostra quando a
-`qualidade` concorda): mais exato parado e parecido com o da FFT em movimento. Ele recusa
+`qualidade` concorda): com erro abaixo de ~1 bpm na mediana, parado ou em movimento (qual dos dois é mais
+exato depende da referência, acima). Ele recusa
 parte dos trechos com artefato, mas não todos (`s2_walk`, `s2_run`); quem decide o que vai
 para a tela é a `qualidade`. A FFT fica como segunda opinião independente, que não depende
 de achar cada batimento.
