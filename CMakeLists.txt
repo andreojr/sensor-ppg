@@ -71,6 +71,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_SOURCE_DIR}/Core/Src/bancada_qualidade.c
     ${CMAKE_SOURCE_DIR}/Core/Src/bancada_cadeia.c
     ${CMAKE_SOURCE_DIR}/Core/Src/display.c
+    ${CMAKE_SOURCE_DIR}/Core/Src/buzzer.c
+    ${CMAKE_SOURCE_DIR}/Core/Src/buzzer_logica.c
     ${PDS_SOURCES}
     ${CMSIS_DSP_SOURCES}
 )
@@ -83,6 +85,14 @@ if(SERIAL_COMPLETA)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE SERIAL_COMPLETA)
 endif()
 
+# Espelho do display: cada página enviada ao OLED também sai pela serial, numa linha
+# d,<página>,<256 hex>, e a tela inteira é reenviada a cada ~10 s (o PC remonta e desenha).
+# cmake --preset Debug -DSERIAL_TELA=ON
+option(SERIAL_TELA "Manda as páginas do OLED pela serial (linha d,)" OFF)
+if(SERIAL_TELA)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE SERIAL_TELA)
+endif()
+
 # Bancadas: na partida, tocam a fonte falsa no módulo e conferem com o Python
 # (os vetores de testes/<módulo>/). cmake --preset Debug -DBANCADA_FILTRO=ON
 option(BANCADA_DECIMACAO "Confere a decimação na placa com a fonte falsa" OFF)
@@ -91,6 +101,7 @@ option(BANCADA_PICOS "Confere o picos na placa com a fonte falsa" OFF)
 option(BANCADA_ESPECTRAL "Confere o espectral na placa com a fonte falsa" OFF)
 option(BANCADA_RESPIRACAO "Confere a respiração na placa com 5 min do PhysioNet" OFF)
 option(BANCADA_DISPLAY "Demonstração das telas do display com dados de mentira (não volta)" OFF)
+option(BANCADA_SPO2 "Confere o spo2 na placa com a fonte falsa" OFF)
 if(BANCADA_DECIMACAO)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE BANCADA_DECIMACAO)
 endif()
@@ -109,16 +120,25 @@ endif()
 if(BANCADA_DISPLAY)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE BANCADA_DISPLAY)
 endif()
-if(BANCADA_DECIMACAO OR BANCADA_FILTRO OR BANCADA_PICOS OR BANCADA_ESPECTRAL OR BANCADA_RESPIRACAO)
+if(BANCADA_SPO2)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE BANCADA_SPO2)
+endif()
+if(BANCADA_DECIMACAO OR BANCADA_FILTRO OR BANCADA_PICOS OR BANCADA_ESPECTRAL OR BANCADA_RESPIRACAO OR BANCADA_SPO2)
     target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/testes)
 endif()
 
 # Bancada do HRV: na partida, toca as marcas de batimento da fonte falsa no
 # hrv/ e confere com o Python (o vetor de testes/hrv/).
-# cmake --preset Debug -DBANCADA_HRV=ON
+# cmake --preset Debug -DBANCADA_HRV=ON (LF/HF: -DBANCADA_HRV_FREQ=ON)
 option(BANCADA_HRV "Confere o HRV na placa com a fonte falsa" OFF)
+option(BANCADA_HRV_FREQ "Confere o LF/HF na placa com a fonte falsa" OFF)
 if(BANCADA_HRV)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE BANCADA_HRV)
+endif()
+if(BANCADA_HRV_FREQ)
+    target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE BANCADA_HRV_FREQ)
+endif()
+if(BANCADA_HRV OR BANCADA_HRV_FREQ)
     target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/testes)
 endif()
 

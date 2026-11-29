@@ -6,7 +6,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from analise import cadeia, espectral, filtro, picos, qualidade, respiracao, vetores
+from analise import (
+    cadeia,
+    espectral,
+    filtro,
+    hrv_freq,
+    picos,
+    qualidade,
+    respiracao,
+    spo2,
+    vetores,
+)
 
 FS = 100
 
@@ -75,6 +85,14 @@ def test_espectral_e_respiracao_iguais_aos_modulos(caso):
         (int(i), bool(v), float(rpm)) for i, v, rpm, _ in resp]
 
 
+def test_spo2_igual_ao_modulo_no_bruto(caso):
+    """A SpO2 roda sobre o bruto (com DC), IR e vermelho; no n da amostra que fechou a janela."""
+    ir, vm, s = caso
+    esperado = spo2.estima(ir, vm)
+    assert len(s.spo2) > 50 and any(o.valido for o in s.spo2)
+    assert [tuple(o) for o in s.spo2] == [(e.n, e.valido, e.spo2, e.r) for e in esperado]
+
+
 def test_vetor_em_dia():
     """O Python de hoje, na entrada gravada no vetor, dá a saída gravada (sem PhysioNet)."""
     caminho = vetores.TESTES / "cadeia" / "vetores" / "physionet.h"
@@ -82,6 +100,25 @@ def test_vetor_em_dia():
     s = cadeia.roda(a["ir"].astype(np.float32), a["vermelho"].astype(np.float32))
     for nome, valores in cadeia.arrays(s).items():
         assert np.allclose(a[nome], np.asarray(valores, dtype=np.float32), rtol=1e-6), nome
+
+
+def test_vetor_longo_em_dia():
+    """O vetor longo (só LF/HF) também, e ele tem LF/HF válido."""
+    a = _le_vetor(vetores.TESTES / "cadeia" / "vetores" / "longo.h")
+    s = cadeia.roda(a["ir"].astype(np.float32), a["vermelho"].astype(np.float32))
+    novos = cadeia.arrays(s)
+    for nome in ("lfhf_n", "lfhf_valido", "lfhf_lf_hf"):
+        assert np.allclose(a[nome], np.asarray(novos[nome], dtype=np.float32), rtol=1e-6), nome
+    assert a["lfhf_valido"].sum() >= 5
+
+
+def test_lf_hf_na_cadencia(caso):
+    """Uma conta a cada 5 s, e o resultado sai hrv_freq.PASSOS amostras depois de começar."""
+    _, _, s = caso
+    fim = cadeia.LFHF_FASE + hrv_freq.PASSOS
+    assert [x.n for x in s.lfhf] == list(range(fim, 9000, cadeia.LFHF_PERIODO))
+    assert all(x.n % 100 != 99 for x in s.lfhf)
+    assert not any(x.valido for x in s.lfhf)  # 90 s não chegam aos 270 s de RR
 
 
 def _le_vetor(caminho: Path) -> dict[str, np.ndarray]:
@@ -102,9 +139,12 @@ LINHAS_PLACA = (
     "h,120,1,41.50,30.25,1\n"
     "e,800,1,72.10\n"
     "r,2400,15.20,1\n"
+    "s,899,1,96.35,0.546\n"
     "t,99,1,7385\n"
+    "l,537,1,1.234\n"
 )
-TIPOS = {"picos": 0, "hrv": 0, "espectral": 0, "respiracao": 0, "tela": 0}
+TIPOS = {"picos": 0, "hrv": 0, "espectral": 0, "respiracao": 0, "spo2": 0, "tela": 0,
+         "lfhf": 0}
 
 
 def _captura(pasta: Path, linhas: str) -> Path:
@@ -134,6 +174,19 @@ def test_compara_replay_numero_na_tolerancia(tmp_path):
     assert cadeia.compara_replay(destino, perto)["picos"] == 0
     longe = LINHAS_PLACA.replace("812.50", "813.50")
     assert cadeia.compara_replay(destino, longe)["picos"] == 1
+
+
+def test_compara_replay_spo2(tmp_path):
+    from analise import captura
+
+    destino = _captura(tmp_path, LINHAS_PLACA)
+    assert captura.destino_ponto(destino, "spo2").exists()
+    perto = LINHAS_PLACA.replace("96.35,0.546", "96.36,0.547")  # um dígito no fim
+    assert cadeia.compara_replay(destino, perto)["spo2"] == 0
+    longe = LINHAS_PLACA.replace("96.35,0.546", "96.35,0.550")
+    assert cadeia.compara_replay(destino, longe)["spo2"] == 1
+    invalida = LINHAS_PLACA.replace("s,899,1,", "s,899,0,")
+    assert cadeia.compara_replay(destino, invalida)["spo2"] == 1
 
 
 def test_compara_replay_conta_o_que_falta_na_captura(tmp_path):
