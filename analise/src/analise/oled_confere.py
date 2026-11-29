@@ -91,6 +91,7 @@ NCAMPOS = {
     "t": len(captura.COLUNAS_TELA),
     "l": len(captura.COLUNAS_LFHF),
     "q": len(captura.COLUNAS_QUALIDADE),
+    "m": len(captura.COLUNAS_MOVIMENTO),
 }
 
 # De quanto tempo pra trás e quantas linhas (as últimas) cada campo considera. As s, r, t, e
@@ -190,7 +191,7 @@ def mede_integridade(eventos: list[tuple[float, str]], log_ruins: int = 0) -> In
                 r.estragadas += 1
             else:
                 contador_b.append(int(nums[0]))
-        elif s[:2] in tuple(c + "," for c in "fq" + RESULTADOS):
+        elif s[:2] in tuple(c + "," for c in "fqm" + RESULTADOS):
             if _numeros(s) is None:
                 r.estragadas += 1
         elif not s.startswith("#"):

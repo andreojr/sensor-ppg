@@ -57,10 +57,17 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define IMU_INT_Pin GPIO_PIN_7
+#define IMU_INT_GPIO_Port GPIOA
+#define IMU_INT_EXTI_IRQn EXTI9_5_IRQn
+#define IMU_SCL_Pin GPIO_PIN_10
+#define IMU_SCL_GPIO_Port GPIOB
 #define BUZZER_Pin GPIO_PIN_14
 #define BUZZER_GPIO_Port GPIOB
 #define DISPLAY_SCL_Pin GPIO_PIN_8
 #define DISPLAY_SCL_GPIO_Port GPIOA
+#define IMU_SDA_Pin GPIO_PIN_3
+#define IMU_SDA_GPIO_Port GPIOB
 #define DISPLAY_SDA_Pin GPIO_PIN_4
 #define DISPLAY_SDA_GPIO_Port GPIOB
 #define SENSOR_INT_Pin GPIO_PIN_5

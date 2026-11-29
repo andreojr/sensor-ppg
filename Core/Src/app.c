@@ -12,6 +12,7 @@
 #include "cadeia/fila.h"
 #include "cadeia/linhas.h"
 #include "display.h"
+#include "imu.h"
 #include "max30102.h"
 #include "monitor.h"
 #include "sensor.h"
@@ -47,6 +48,7 @@ static void cabecalho(void)
                      "# spo2 (ESTIMADA, reta 110 - 25 R, sem calibracao): s,n,valido,spo2,r\n"
                      "# tela 1 Hz: t,n,mostra,bpm x100\n"
                      "# lf/hf a cada 5 s: l,n,valido,lf_hf\n"
+                     "# movimento 1 Hz (MPU6050): m,n,movimento,energia_g\n"
                      "# laco 1 Hz (TIM2): amostras, fila_max, fila_cheia, perdidas\n",
                      APP_SERIAL_COMPLETA ? "completa" : "padrao", MAX30102_FS_HZ, PPG_FS_HZ,
                      PPG_FS_HZ, (unsigned)PPG_ATRASO_AMOSTRAS);
@@ -54,7 +56,7 @@ static void cabecalho(void)
 }
 
 void app_init(I2C_HandleTypeDef *sensor, I2C_HandleTypeDef *display, UART_HandleTypeDef *serial,
-              TIM_HandleTypeDef *regua)
+              TIM_HandleTypeDef *regua, I2C_HandleTypeDef *imu)
 {
     tim_regua = regua;
     serial_init(serial);
@@ -97,6 +99,10 @@ void app_init(I2C_HandleTypeDef *sensor, I2C_HandleTypeDef *display, UART_Handle
     }
     etapas[0] = etapas[1] = OLED_ETAPA_OK; /* MAX30102 e DECIMACAO */
     display_tela_inicio(etapas, false);
+    if (!imu_init(imu)) {
+        static const char aviso[] = "# aviso: MPU6050 nao respondeu na I2C2: segue sem detector de movimento\n";
+        serial_escreve(aviso, sizeof aviso - 1u);
+    }
     cabecalho();
     monitor_init(regua);
     buzzer_init();
@@ -144,11 +150,15 @@ static void cadeia_tarefa(void)
         cadeia_processa(&cadeia, &bruto, &s);
         monitor_conta_amostra();
         if (s.bateu)
-            buzzer_bateu(&cadeia_resultados(&cadeia)->qualidade, HAL_GetTick());
+            buzzer_bateu(cadeia_resultados(&cadeia), HAL_GetTick());
         display_amostra(s.filtrado.ir);
         static char linhas[LINHAS_MAX];
         size_t n = linhas_cadeia(&s, &bruto, APP_SERIAL_COMPLETA, linhas, sizeof linhas);
         serial_escreve(linhas, (uint32_t)n);
+        if (bruto.n % PPG_FS_HZ == PPG_FS_HZ / 2u) { /* 1 Hz, longe do julgamento (n % 100 == 99) */
+            n = linhas_movimento(bruto.n, &cadeia_resultados(&cadeia)->movimento, linhas, sizeof linhas);
+            serial_escreve(linhas, (uint32_t)n);
+        }
 #ifdef BANCADA_QUALIDADE
         if (s.julgou) {
             int tam = qualidade_linha(linhas, sizeof linhas, bruto.n, &s.qualidade,
@@ -163,9 +173,11 @@ void app_laco(void)
 {
     uint32_t t0 = ciclos_agora();
     sensor_tarefa();
+    imu_tarefa(HAL_GetTick());
+    cadeia_movimento(&cadeia, imu_movimento());
     cadeia_tarefa();
     display_servico(cadeia_resultados(&cadeia), HAL_GetTick());
-    buzzer_servico(&cadeia_resultados(&cadeia)->qualidade, HAL_GetTick());
+    buzzer_servico(cadeia_resultados(&cadeia), HAL_GetTick());
     monitor_tarefa(&fila, &cadeia);
     serial_envia();
     monitor_conta_volta(ciclos_agora() - t0);
@@ -175,6 +187,8 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 {
     if (GPIO_Pin == SENSOR_INT_Pin)
         sensor_int();
+    else if (GPIO_Pin == IMU_INT_Pin)
+        imu_int();
 }
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)

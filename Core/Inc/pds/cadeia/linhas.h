@@ -12,6 +12,7 @@
  *   s,n,valido,spo2,r                     SpO2 estimada, R com 3 casas
  *   t,n,mostra,bpm x100
  *   l,n,valido,lf_hf                      LF/HF, a cada 5 s (n: onde a conta terminou)
+ *   m,n,movimento,energia                 movimento (1 Hz): flag 0/1 e energia em g, 3 casas
  * Números com 2 casas (fracao com 4, lf_hf com 3), sem printf de float (o nano.specs não tem).
  * Fica aqui, e não no app, pra o replay no PC escrever o mesmo texto que a placa.
  */
@@ -39,6 +40,9 @@ int linhas_milesimos(char *s, size_t tam, float v);
    seguintes também). Devolve os bytes escritos, sem o \0. */
 size_t linhas_cadeia(const cadeia_saida_t *s, const ppg_amostra_t *bruto, bool completa,
                      char *buf, size_t tam);
+
+/* A linha do movimento: "m,n,movimento,energia\n" (nada se não valido). Devolve os bytes. */
+size_t linhas_movimento(uint32_t n, const ppg_movimento_t *m, char *buf, size_t tam);
 
 /* Uma amostra crua do sensor: "n,ir,vermelho\n". */
 size_t linhas_cru(uint32_t n, uint32_t ir, uint32_t vermelho, char *buf, size_t tam);

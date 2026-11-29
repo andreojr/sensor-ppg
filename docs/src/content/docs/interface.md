@@ -80,6 +80,7 @@ ainda não encheu, sinal ruim). O display mostra `--` nesse caso.
 | `spo2` | `spo2` | SpO2 em % |
 | `respiracao` | `respiracao` | respirações por minuto |
 | `qualidade` | `qualidade` | dedo presente, índice 0 a 1, usável |
+| `movimento` | `movimento` | flag de movimento e energia (g), pelo acelerômetro |
 
 ### Batimento
 
@@ -104,6 +105,14 @@ A fonte falsa entrega as marcas do ECG neste mesmo tipo.
 a qualidade:** com `usavel` falso, ele mostra `--` e descarta os batimentos do
 trecho. `picos` e `hrv` não dependem da qualidade, então nenhum módulo precisa
 esperar outro.
+
+### Movimento
+
+`ppg_acel_t` (`ax`, `ay`, `az` em g, ~100 Hz) é a entrada do `movimento/`, que não tem relação de `n` com o
+PPG (o MPU6050 tem relógio próprio). `ppg_movimento_t` tem `valido` (a janela de 1 s encheu; false sem IMU),
+`movimento` (flag) e `energia` (desvio padrão da magnitude, em g). A flag chega à cadeia por
+`cadeia_movimento()`: com `movimento` verdadeiro o julgamento da qualidade sai `usavel` falso. Ver
+[Movimento](../modulos/movimento/).
 
 ## Padrão dos módulos
 

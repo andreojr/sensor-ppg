@@ -156,3 +156,13 @@ size_t linhas_cru(uint32_t n, uint32_t ir, uint32_t vermelho, char *buf, size_t 
                             (unsigned long)ir, (unsigned long)vermelho));
     return o.usado;
 }
+
+size_t linhas_movimento(uint32_t n, const ppg_movimento_t *m, char *buf, size_t tam)
+{
+    if (!m->valido)
+        return 0u;
+    char x[24];
+    linhas_milesimos(x, sizeof x, m->energia);
+    int k = snprintf(buf, tam, "m,%lu,%d,%s\n", (unsigned long)n, m->movimento ? 1 : 0, x);
+    return (k > 0 && (size_t)k < tam) ? (size_t)k : 0u;
+}

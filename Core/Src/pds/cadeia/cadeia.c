@@ -131,6 +131,11 @@ void cadeia_processa(cadeia_t *c, const ppg_amostra_t *bruto, cadeia_saida_t *s)
     t0 = inicio(c);
     s->julgou = qualidade_processa(&c->qualidade, bruto, &s->qualidade);
     fim(c, &c->ciclos.qualidade, t0);
+    if (s->julgou && c->ficha.movimento.valido && c->ficha.movimento.movimento) {
+        /* Em movimento o PPG não vale, mesmo que a qualidade ache a janela boa. */
+        s->qualidade.usavel = false;
+        s->qualidade.indice = 0.0f;
+    }
     if (s->julgou) {
         c->julgamento = s->qualidade;
         c->tem_julgamento = true;
@@ -148,6 +153,11 @@ void cadeia_processa(cadeia_t *c, const ppg_amostra_t *bruto, cadeia_saida_t *s)
 
     lf_hf(c, bruto->n, s);
     fim(c, &c->ciclos.total, t_total);
+}
+
+void cadeia_movimento(cadeia_t *c, const ppg_movimento_t *m)
+{
+    c->ficha.movimento = *m;
 }
 
 const ppg_resultados_t *cadeia_resultados(const cadeia_t *c)
